@@ -43,7 +43,7 @@ const credentials = z.object({
 const passwordChange = z
   .object({
     currentPassword: z.string().min(1).max(100),
-    newPassword: z.string().min(8).max(100),
+    newPassword: password,
   })
   .refine((values) => values.currentPassword !== values.newPassword, {
     path: ["newPassword"],
@@ -60,7 +60,6 @@ const safeUser = (user) => ({
   name: user.name,
   email: user.email,
   avatar: user.avatar,
-  role: user.role,
   mustChangePassword: user.mustChangePassword,
 });
 
@@ -68,12 +67,6 @@ router.post(
   "/register",
   validate(registration),
   asyncHandler(async (req, res) => {
-    const exists = await User.findOne({ email: req.body.email });
-    if (exists)
-      return res
-        .status(409)
-        .json({ success: false, message: "Email is already registered" });
-    const firstAccount = !(await User.exists({}));
     const passwordHash = await bcrypt.hash(req.body.password, 12);
     let user;
     try {
@@ -81,32 +74,14 @@ router.post(
         name: req.body.name,
         email: req.body.email,
         passwordHash,
-        role: firstAccount ? "OWNER" : "MEMBER",
       });
     } catch (error) {
-      if (error.code !== 11000) throw error;
-      if (error.keyPattern?.role && firstAccount) {
-        try {
-          user = await User.create({
-            name: req.body.name,
-            email: req.body.email,
-            passwordHash,
-            role: "MEMBER",
-          });
-        } catch (retryError) {
-          if (retryError.code === 11000 && retryError.keyPattern?.email)
-            return res
-              .status(409)
-              .json({ success: false, message: "Email is already registered" });
-          throw retryError;
-        }
-      } else if (error.keyPattern?.email) {
+      if (error.code === 11000 && error.keyPattern?.email) {
         return res
           .status(409)
           .json({ success: false, message: "Email is already registered" });
-      } else {
-        throw error;
       }
+      throw error;
     }
     res.status(201).json({
       success: true,
@@ -129,6 +104,7 @@ router.post(
         .json({ success: false, message: "Incorrect email or password" });
     res.json({
       success: true,
+      message: "Login Successful!",
       data: { user: safeUser(user), token: tokenFor(user) },
     });
   }),

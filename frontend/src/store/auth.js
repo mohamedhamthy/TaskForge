@@ -6,32 +6,48 @@ const TOKEN_KEY = "taskforge_token";
 
 export const useAuthStore = create((set) => ({
   user: null,
-  loading: !!localStorage.getItem(TOKEN_KEY),
+  initializing: !!localStorage.getItem(TOKEN_KEY),
+  loading: false,
   error: null,
+  successMessage: null,
   clearError: () => set({ error: null }),
+  clearSuccessMessage: () => set({ successMessage: null }),
 
   initialize: async () => {
     if (!localStorage.getItem(TOKEN_KEY)) {
-      set({ loading: false });
+      set({ initializing: false });
       return;
     }
 
     try {
       const { data } = await api.me();
-      set({ user: data.user, loading: false, error: null });
-    } catch {
-      localStorage.removeItem(TOKEN_KEY);
-      set({ user: null, loading: false });
+      set({ user: data.user, initializing: false, error: null });
+    } catch (error) {
+      if (error.status === 401) {
+        localStorage.removeItem(TOKEN_KEY);
+        set({
+          user: null,
+          initializing: false,
+          error: "Your session has expired. Please sign in again.",
+        });
+        return;
+      }
+      set({ user: null, initializing: false, error: error.message });
     }
   },
 
   login: async (credentials) => {
-    set({ loading: true, error: null });
+    set({ loading: true, error: null, successMessage: null });
 
     try {
       const { data } = await api.login(credentials);
       localStorage.setItem(TOKEN_KEY, data.token);
-      set({ user: data.user, loading: false });
+      set({
+        user: data.user,
+        loading: false,
+        error: null,
+        successMessage: data.message || "Login Successful!",
+      });
     } catch (error) {
       set({ loading: false, error: error.message });
       throw error;
@@ -43,7 +59,7 @@ export const useAuthStore = create((set) => ({
 
     try {
       const { data } = await api.register(userData);
-      set({ loading: false });
+      set({ loading: false, error: null });
       return data;
     } catch (error) {
       set({ loading: false, error: error.message });
@@ -57,7 +73,7 @@ export const useAuthStore = create((set) => ({
     try {
       const { data } = await api.register(userData);
       localStorage.setItem(TOKEN_KEY, data.token);
-      set({ user: data.user, loading: false });
+      set({ user: data.user, loading: false, error: null });
     } catch (error) {
       set({ loading: false, error: error.message });
       throw error;
@@ -75,7 +91,7 @@ export const useAuthStore = create((set) => ({
       await api.logout();
     } finally {
       localStorage.removeItem(TOKEN_KEY);
-      set({ user: null, error: null });
+      set({ user: null, error: null, successMessage: null });
     }
   },
 }));

@@ -1,5 +1,6 @@
 export const API_URL =
-  import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, "") || "";
+  import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, "") ||
+  (import.meta.env.DEV ? "http://127.0.0.1:5000/api" : "");
 
 if (!API_URL) {
   throw new Error("VITE_API_URL must be set to the deployed API URL");
@@ -29,7 +30,12 @@ async function request(path, options = {}) {
 
   if (!response.ok) {
     const validationMessage = Object.values(payload.errors || {}).flat()[0];
-    throw new Error(validationMessage || payload.message || "Request failed");
+    const error = new Error(
+      validationMessage || payload.message || "Request failed",
+    );
+    error.status = response.status;
+    error.code = payload.code;
+    throw error;
   }
 
   return payload;
@@ -60,8 +66,59 @@ export const api = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  updateTeam: (teamId, data) =>
+    request(`/teams/${teamId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
   team: (teamId) => request(`/teams/${teamId}`),
   teamMembers: (teamId) => request(`/teams/${teamId}/members`),
+  createWorkspaceInvitation: (workspaceId, data) =>
+    request(`/workspaces/${workspaceId}/invitations`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  workspaceInvitations: (workspaceId) =>
+    request(`/workspaces/${workspaceId}/invitations`),
+  revokeWorkspaceInvitation: (workspaceId, invitationId) =>
+    request(`/workspaces/${workspaceId}/invitations/${invitationId}`, {
+      method: "DELETE",
+    }),
+  invitation: (token) => request(`/invitations/${encodeURIComponent(token)}`),
+  acceptInvitation: (token) =>
+    request(`/invitations/${encodeURIComponent(token)}/accept`, {
+      method: "POST",
+    }),
+  workspaceTeams: (workspaceId) =>
+    request(`/workspaces/${workspaceId}/teams`),
+  createWorkspaceTeam: (workspaceId, data) =>
+    request(`/workspaces/${workspaceId}/teams`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  updateWorkspaceTeam: (workspaceId, teamId, data) =>
+    request(`/workspaces/${workspaceId}/teams/${teamId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  assignWorkspaceTeamLead: (workspaceId, teamId, userId) =>
+    request(`/workspaces/${workspaceId}/teams/${teamId}/lead`, {
+      method: "PATCH",
+      body: JSON.stringify({ userId }),
+    }),
+  addWorkspaceTeamMember: (workspaceId, teamId, userId) =>
+    request(`/workspaces/${workspaceId}/teams/${teamId}/members`, {
+      method: "POST",
+      body: JSON.stringify({ userId }),
+    }),
+  removeWorkspaceTeamMember: (workspaceId, teamId, userId) =>
+    request(`/workspaces/${workspaceId}/teams/${teamId}/members/${userId}`, {
+      method: "DELETE",
+    }),
+  deleteWorkspaceTeam: (workspaceId, teamId) =>
+    request(`/workspaces/${workspaceId}/teams/${teamId}`, {
+      method: "DELETE",
+    }),
   addMember: (teamId, data) =>
     request(`/teams/${teamId}/members`, {
       method: "POST",

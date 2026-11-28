@@ -26,6 +26,8 @@ Edit `backend\.env` before starting the API:
 | `MONGODB_URI` | Yes | MongoDB connection string; the example uses `mongodb://127.0.0.1:27017/taskforge` |
 | `JWT_SECRET` | Yes | Long, random secret for signing JWTs; use at least 32 characters in production |
 | `CLIENT_ORIGIN` | Production required | Comma-separated exact frontend origins; no origins are allowed by default |
+| `FRONTEND_URL` | No | Frontend URL used to create workspace invitation links |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | No | Configure all required SMTP settings to send invitation emails; otherwise share the returned secure link manually |
 | `NODE_ENV` | No | Defaults to `development`; set to `production` when deployed |
 
 Never commit `.env` or use development secrets in production. For local MongoDB with Docker Desktop, start the container from the repository root:
@@ -54,6 +56,8 @@ Set these Railway variables:
 - `MONGODB_URI` to the Atlas connection string
 - `JWT_SECRET` to a unique random value of at least 32 characters
 - `CLIENT_ORIGIN` to the deployed frontend's HTTPS origin, without a path. Multiple production or preview domains can be comma-separated.
+- `FRONTEND_URL` to the deployed frontend URL so invitation links point to the correct site.
+- Optional SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) if invitation emails should be delivered automatically. Without SMTP, the API returns a secure link for an administrator to share.
 
 Generate a secret locally with Node.js and add the output directly to Railway's backend variables:
 
@@ -85,11 +89,17 @@ All seeded accounts use the development-only password `TeamFlow123!`:
 ## Authentication and access
 
 - Registration requires a name, unique valid email, password of at least eight characters with uppercase and lowercase letters, a number, and a special character, plus a matching confirmation.
-- The first account in an empty database receives the account-level `OWNER` role. Later public registrations receive `MEMBER`; role fields submitted during public registration do not grant privileges.
+- Public registration always creates an ordinary account. Roles are assigned only within a workspace; any authenticated user can create a workspace and becomes its `OWNER`.
 - Protected HTTP endpoints require the JWT returned by login or registration in the `Authorization: Bearer <token>` header.
 - Tokens expire after seven days. Logging out invalidates existing tokens for that account.
-- Team roles are `OWNER`, `ADMIN`, `TEAM_LEAD`, and `MEMBER`. Access is checked by the API for protected team and project resources.
+- Team roles are `OWNER`, `ADMIN`, `TEAM_LEAD`, and `MEMBER`. Workspace and project access is checked by the API; users only see workspaces where they are members.
+- Members can read and update only tasks assigned to them; team leads are scoped to their assigned teams; workspace admins manage workspace-wide work. Task-team and assignee relationships are validated by the API.
+- Workspace invitations use one-time, hashed tokens and expire after seven days. Acceptance requires authentication with the invited email address.
 - Passwords are hashed with bcrypt. Password-reset responses for invited team members provide a temporary password, which the member must change.
+
+## Tests
+
+Run `npm test` from the `backend` directory with MongoDB available at `127.0.0.1:27017`. The integration test starts the API with a random JWT secret, creates a uniquely named temporary database, verifies two-user isolation, invitation acceptance/revocation, team-lead and member task permissions, and scoped project cleanup, then drops only that temporary database.
 
 ## API routes
 
@@ -103,6 +113,8 @@ All routes below are prefixed with `/api`. Except for `GET /health`, authenticat
 | `POST` | `/auth/logout` | Invalidate the current token |
 | `GET` | `/auth/me` | Get the current account |
 | `POST` | `/auth/change-password` | Change the current account password |
+| `GET` | `/invitations/:token` | Preview a workspace invitation |
+| `POST` | `/invitations/:token/accept` | Accept an invitation using the invited email account |
 | `GET` | `/teams` | List the current user's teams |
 | `POST` | `/teams` | Create a team |
 | `GET` | `/teams/:teamId` | Get a team |
@@ -113,6 +125,17 @@ All routes below are prefixed with `/api`. Except for `GET /health`, authenticat
 | `POST` | `/teams/:teamId/members/:userId/password-reset` | Reset a member password |
 | `PATCH` | `/teams/:teamId/members/:userId` | Update a member's team role |
 | `DELETE` | `/teams/:teamId/members/:userId` | Remove a team member |
+| `GET` | `/workspaces/:workspaceId/invitations` | List invitation statuses |
+| `POST` | `/workspaces/:workspaceId/invitations` | Create or resend a secure invitation |
+| `DELETE` | `/workspaces/:workspaceId/invitations/:invitationId` | Revoke a pending invitation |
+| `GET` | `/workspaces/:workspaceId/teams` | List teams visible to the current workspace member |
+| `POST` | `/workspaces/:workspaceId/teams` | Create a team and optionally assign a lead and members |
+| `GET` | `/workspaces/:workspaceId/teams/:workspaceTeamId` | Get a team visible to the current member |
+| `PATCH` | `/workspaces/:workspaceId/teams/:workspaceTeamId` | Update a team as workspace admin or its lead |
+| `PATCH` | `/workspaces/:workspaceId/teams/:workspaceTeamId/lead` | Assign a workspace Team Lead to a team |
+| `POST` | `/workspaces/:workspaceId/teams/:workspaceTeamId/members` | Add an existing workspace member to a team |
+| `DELETE` | `/workspaces/:workspaceId/teams/:workspaceTeamId/members/:userId` | Remove a member from a team |
+| `DELETE` | `/workspaces/:workspaceId/teams/:workspaceTeamId` | Delete a team as workspace admin |
 | `GET` | `/projects` | List projects accessible to the current user |
 | `POST` | `/projects` | Create a project (`teamId` is required) |
 | `GET` | `/projects/:projectId` | Get a project |

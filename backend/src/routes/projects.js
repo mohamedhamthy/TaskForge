@@ -5,6 +5,7 @@ import Team from "../models/Team.js";
 import ActivityLog from "../models/ActivityLog.js";
 import User from "../models/User.js";
 import Notification from "../models/Notification.js";
+import { deleteProjectData } from "../services/deleteProjectData.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { asyncHandler, validate } from "../middleware/validate.js";
 import {
@@ -37,17 +38,16 @@ router.get(
 router.post(
   "/",
   validate(z.object({ teamId: z.string(), ...projectInput.shape })),
-  asyncHandler(async (req, res) => {
+  (req, res, next) => {
     req.params.teamId = req.body.teamId;
-    await new Promise((resolve, reject) =>
-      loadTeamMembership(req, res, (error) =>
-        error ? reject(error) : resolve(),
-      ),
-    );
-    if (req.membership.role !== "OWNER")
+    next();
+  },
+  loadTeamMembership,
+  asyncHandler(async (req, res) => {
+    if (!["OWNER", "ADMIN"].includes(req.membership.role))
       return res.status(403).json({
         success: false,
-        message: "Only the team owner can create projects",
+        message: "Only a workspace owner or admin can create projects",
       });
     const project = await Project.create({
       ...req.body,
@@ -95,7 +95,10 @@ router.post(
     z.object({
       email: z.string().email(),
       role: z.enum(["MEMBER", "TEAM_LEAD"]).default("MEMBER"),
-    }),
+    }).transform((values) => ({
+      ...values,
+      email: values.email.toLowerCase(),
+    })),
   ),
   asyncHandler(async (req, res) => {
     if (!["OWNER", "ADMIN"].includes(req.membership.role))
@@ -192,11 +195,12 @@ router.delete(
   "/:projectId",
   loadProjectAccess,
   asyncHandler(async (req, res) => {
-    if (req.membership.role !== "OWNER")
+    if (!["OWNER", "ADMIN"].includes(req.membership.role))
       return res.status(403).json({
         success: false,
-        message: "Only the team owner can delete projects",
+        message: "Only workspace owners and admins can delete projects",
       });
+    await deleteProjectData(req.project._id);
     await req.project.deleteOne();
     res.status(204).send();
   }),

@@ -9,6 +9,8 @@ import Task from "./models/Task.js";
 import Comment from "./models/Comment.js";
 import Notification from "./models/Notification.js";
 import ActivityLog from "./models/ActivityLog.js";
+import Invitation from "./models/Invitation.js";
+import WorkspaceTeam from "./models/WorkspaceTeam.js";
 
 const passwordHash = await bcrypt.hash("TeamFlow123!", 12);
 await connectDatabase();
@@ -20,6 +22,8 @@ await Promise.all([
   Comment.deleteMany({}),
   Notification.deleteMany({}),
   ActivityLog.deleteMany({}),
+  Invitation.deleteMany({}),
+  WorkspaceTeam.deleteMany({}),
 ]);
 
 const [owner, admin, member, teamLead] = await User.create([
@@ -27,7 +31,6 @@ const [owner, admin, member, teamLead] = await User.create([
     name: "Arun Mehta",
     email: "owner@teamflow.demo",
     passwordHash,
-    role: "OWNER",
   },
   { name: "Priya Nair", email: "admin@teamflow.demo", passwordHash },
   { name: "Kumar Das", email: "member@teamflow.demo", passwordHash },

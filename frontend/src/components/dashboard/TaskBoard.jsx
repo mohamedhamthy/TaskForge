@@ -4,7 +4,12 @@ import Badge from "../ui/Badge";
 import EmptyState from "../ui/EmptyState";
 import { dynamicStyles } from "../../tailwindStyles.js";
 
-export function TaskCard({ task, onOpen, onMove }) {
+export function TaskCard({
+  task,
+  onOpen,
+  onMove,
+  canCompleteTasks = false,
+}) {
   return (
     <article
       className="relative cursor-grab rounded-[var(--radius-sm)] border border-line bg-paper p-3 text-ink shadow-[var(--shadow-card)] transition hover:-translate-y-0.5 hover:shadow-[var(--shadow)] active:cursor-grabbing"
@@ -17,7 +22,7 @@ export function TaskCard({ task, onOpen, onMove }) {
     >
       <div className="flex items-center justify-between">
         <Badge
-          className={`rounded-md uppercase tracking-wide ${dynamicStyles.priority[task.priority.toLowerCase()]}`}
+          className={`rounded-md uppercase tracking-wide ${dynamicStyles.priority[task.priority.toLowerCase() === "critical" ? "urgent" : task.priority.toLowerCase()]}`}
         >
           {task.priority}
         </Badge>
@@ -51,7 +56,9 @@ export function TaskCard({ task, onOpen, onMove }) {
         onClick={(event) => event.stopPropagation()}
         onChange={(event) => onMove(task.id, event.target.value)}
       >
-        {["backlog", "todo", "progress", "review", "done"].map((status) => (
+        {["backlog", "todo", "progress", "review", "done"]
+          .filter((status) => status !== "done" || canCompleteTasks)
+          .map((status) => (
           <option value={status} key={status}>
             {status === "todo"
               ? "To do"
@@ -72,7 +79,10 @@ export default function TaskBoard({
   onMoveTask,
   onAddTask,
   hasProjects = true,
-  isOwner = false,
+  hasWorkspace = true,
+  canManageProjects = false,
+  canCreateTask = canManageProjects,
+  canCompleteTasks = canManageProjects,
   onCreateProject,
   totalTaskCount = tasks.length,
 }) {
@@ -88,6 +98,8 @@ export default function TaskBoard({
             title={
               totalTaskCount
                 ? "No tasks match your view"
+                : !hasWorkspace
+                  ? "Set up your workspace"
                 : hasProjects
                   ? "Nothing to work on yet"
                   : "No projects yet"
@@ -95,11 +107,13 @@ export default function TaskBoard({
             description={
               totalTaskCount
                 ? "Try a different search or priority filter."
+                : !hasWorkspace
+                  ? "Create a private workspace to get started. You can invite teammates whenever you are ready."
                 : hasProjects
                   ? "Tasks will show up here when your team adds work."
                   : "Create a project to give your team a place to organize tasks."
             }
-            action={!totalTaskCount && hasProjects ? (
+            action={!totalTaskCount && hasProjects && canCreateTask ? (
               <button
                 type="button"
                 className="mt-4 rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
@@ -107,7 +121,7 @@ export default function TaskBoard({
               >
                 Add your first task
               </button>
-            ) : !totalTaskCount && isOwner ? (
+            ) : !totalTaskCount && canManageProjects ? (
               <button
                 type="button"
                 className="mt-4 rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
@@ -116,7 +130,9 @@ export default function TaskBoard({
                 Create a project
               </button>
             ) : null}
-            note={!totalTaskCount && !hasProjects && !isOwner
+            note={!totalTaskCount && !hasWorkspace
+              ? "Choose Create workspace from the workspace selector in the sidebar."
+              : !totalTaskCount && !hasProjects && !canManageProjects
               ? "Ask your workspace owner to create a project."
               : undefined}
           />
@@ -130,6 +146,7 @@ export default function TaskBoard({
           onDrop={(event) => {
             event.preventDefault();
             const taskId = event.dataTransfer.getData("text/task-id");
+            if (column.id === "done" && !canCompleteTasks) return;
             if (taskId) onMoveTask(taskId, column.id);
           }}
         >
@@ -141,13 +158,15 @@ export default function TaskBoard({
                 {tasks.filter((task) => task.status === column.id).length}
               </span>
             </div>
-            <button
-              className="relative grid place-items-center border-0 [background:transparent] [color:#9b999b]"
-              aria-label={`Add task to ${column.label}`}
-              onClick={onAddTask}
-            >
-              <Plus size={16} />
-            </button>
+            {canCreateTask && (
+              <button
+                className="relative grid place-items-center border-0 [background:transparent] [color:#9b999b]"
+                aria-label={`Add task to ${column.label}`}
+                onClick={onAddTask}
+              >
+                <Plus size={16} />
+              </button>
+            )}
           </div>
           <div className="flex flex-col [gap:9px]">
             {tasks
@@ -158,10 +177,11 @@ export default function TaskBoard({
                   task={task}
                   onOpen={onOpenTask}
                   onMove={onMoveTask}
+                  canCompleteTasks={canCompleteTasks}
                 />
               ))}
           </div>
-          {column.id === "backlog" && (
+          {column.id === "backlog" && canCreateTask && (
             <button
               className="flex items-center [gap:5px] [margin-top:9px] border-0 [background:transparent] [color:#aaa8a6] [font-size:10px] [padding:4px]"
               onClick={onAddTask}

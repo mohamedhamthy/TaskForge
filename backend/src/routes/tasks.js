@@ -3,9 +3,15 @@ import { z } from "zod";
 import Task from "../models/Task.js";
 import ActivityLog from "../models/ActivityLog.js";
 import Notification from "../models/Notification.js";
+import Project from "../models/Project.js";
+import WorkspaceTeam from "../models/WorkspaceTeam.js";
 import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler, validate } from "../middleware/validate.js";
-import { loadProjectAccess } from "../middleware/membership.js";
+import {
+  loadProjectAccess,
+  requireTaskAccess,
+} from "../middleware/membership.js";
+import { deleteTaskData } from "../services/deleteProjectData.js";
 
 const router = Router();
 const taskInput = z.object({
@@ -16,6 +22,7 @@ const taskInput = z.object({
     .optional(),
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).optional(),
   assignee: z.string().nullable().optional(),
+  team: z.string().regex(/^[a-f\d]{24}$/i).nullable().optional(),
   labels: z.array(z.string().max(30)).optional(),
   dueDate: z.coerce.date().nullable().optional(),
   position: z.number().min(0).optional(),
@@ -26,6 +33,25 @@ router.get(
   loadProjectAccess,
   asyncHandler(async (req, res) => {
     const filter = { project: req.project._id };
+    if (req.membership.role === "MEMBER") {
+      filter.assignee = req.user._id;
+    } else if (req.membership.role === "TEAM_LEAD") {
+      const [teamIds, projectIds] = await Promise.all([
+        WorkspaceTeam.find({
+          workspace: req.team._id,
+          lead: req.user._id,
+        }).distinct("_id"),
+        Project.find({
+          team: req.team._id,
+          teamLeads: req.user._id,
+        }).distinct("_id"),
+      ]);
+      filter.$or = [
+        { team: { $in: teamIds } },
+        { assignee: req.user._id },
+        { project: { $in: projectIds } },
+      ];
+    }
     if (req.query.status) filter.status = req.query.status;
     if (req.query.priority) filter.priority = req.query.priority;
     if (req.query.search) filter.$text = { $search: req.query.search };
@@ -48,6 +74,7 @@ router.get(
     next();
   }),
   loadProjectAccess,
+  requireTaskAccess,
   asyncHandler(async (req, res) =>
     res.json({
       success: true,
@@ -64,17 +91,41 @@ router.post(
       description: true,
       priority: true,
       assignee: true,
+      team: true,
       labels: true,
       dueDate: true,
       position: true,
     }),
   ),
   asyncHandler(async (req, res) => {
-    if (req.body.assignee && !["OWNER", "ADMIN"].includes(req.membership.role))
+    const isAdmin = ["OWNER", "ADMIN"].includes(req.membership.role);
+    if (!isAdmin && req.membership.role !== "TEAM_LEAD")
       return res.status(403).json({
         success: false,
-        message: "Only owners and admins can assign tasks",
+        message: "Only workspace admins and team leads can create tasks",
       });
+
+    let taskTeam = null;
+    if (req.body.team) {
+      taskTeam = await WorkspaceTeam.findOne({
+        _id: req.body.team,
+        workspace: req.team._id,
+      });
+      if (!taskTeam)
+        return res.status(404).json({
+          success: false,
+          message: "Team not found in this workspace",
+        });
+    }
+    if (
+      req.membership.role === "TEAM_LEAD" &&
+      (!taskTeam || taskTeam.lead?.toString() !== req.user._id.toString())
+    )
+      return res.status(403).json({
+        success: false,
+        message: "Team leads can only create tasks for teams they lead",
+      });
+
     if (
       req.body.assignee &&
       !req.team.members.some(
@@ -83,11 +134,29 @@ router.post(
     )
       return res.status(422).json({
         success: false,
-        message: "Assignee must be a member of the team",
+        message: "Assignee must be a member of the workspace",
+      });
+    if (
+      req.body.assignee &&
+      taskTeam &&
+      !taskTeam.members.some(
+        (member) => member.toString() === req.body.assignee,
+      )
+    )
+      return res.status(422).json({
+        success: false,
+        message: "Assignee must belong to the selected team",
+      });
+
+    if (req.body.assignee && !isAdmin && req.membership.role !== "TEAM_LEAD")
+      return res.status(403).json({
+        success: false,
+        message: "Only owners and admins can assign tasks",
       });
     const task = await Task.create({
       ...req.body,
       project: req.project._id,
+      team: taskTeam?._id || null,
       createdBy: req.user._id,
     });
     await ActivityLog.create({
@@ -129,21 +198,37 @@ router.patch(
     next();
   }),
   loadProjectAccess,
+  requireTaskAccess,
   validate(taskInput.partial()),
   asyncHandler(async (req, res) => {
     const isOwnerOrAdmin = ["OWNER", "ADMIN"].includes(req.membership.role);
+    const isTeamLead =
+      req.membership.role === "TEAM_LEAD" &&
+      (req.project.teamLeads.some(
+        (member) => member.toString() === req.user._id.toString(),
+      ) ||
+        (req.task.team &&
+          (await WorkspaceTeam.exists({
+            _id: req.task.team,
+            workspace: req.team._id,
+            lead: req.user._id,
+          }))));
     const isTaskParticipant = [req.task.createdBy, req.task.assignee].some(
       (id) => id && id.toString() === req.user._id.toString(),
     );
-    if (!isOwnerOrAdmin && !isTaskParticipant)
+    if (!isOwnerOrAdmin && !isTeamLead && !isTaskParticipant)
       return res.status(403).json({
         success: false,
         message: "You can only update tasks you created or are assigned to",
       });
-    if (req.body.assignee !== undefined && !isOwnerOrAdmin)
+    if (
+      req.body.assignee !== undefined &&
+      !isOwnerOrAdmin &&
+      !isTeamLead
+    )
       return res.status(403).json({
         success: false,
-        message: "Only owners and admins can assign tasks",
+        message: "Only workspace admins and team leads can assign tasks",
       });
     if (
       req.body.assignee &&
@@ -153,15 +238,86 @@ router.patch(
     )
       return res.status(422).json({
         success: false,
-        message: "Assignee must be a member of the team",
+        message: "Assignee must be a member of the workspace",
       });
+    if (req.body.team !== undefined) {
+      if (req.body.team === null) {
+        if (!isOwnerOrAdmin)
+          return res.status(403).json({
+            success: false,
+            message: "Only workspace admins can remove the task's team",
+          });
+      } else {
+        const nextTeam = await WorkspaceTeam.findOne({
+          _id: req.body.team,
+          workspace: req.team._id,
+        });
+        if (!nextTeam)
+          return res.status(404).json({
+            success: false,
+            message: "Team not found in this workspace",
+          });
+        if (
+          isTeamLead &&
+          nextTeam.lead?.toString() !== req.user._id.toString()
+        )
+          return res.status(403).json({
+            success: false,
+            message: "Team leads can only assign tasks to their teams",
+          });
+        const effectiveAssignee =
+          req.body.assignee === undefined
+            ? req.task.assignee?.toString()
+            : req.body.assignee;
+        if (
+          effectiveAssignee &&
+          !nextTeam.members.some(
+            (member) => member.toString() === effectiveAssignee,
+          )
+        )
+          return res.status(422).json({
+            success: false,
+            message: "Assignee must belong to the selected team",
+          });
+      }
+    }
+    if (
+      req.body.team === undefined &&
+      req.body.assignee &&
+      req.task.team
+    ) {
+      const currentTeam = await WorkspaceTeam.findOne({
+        _id: req.task.team,
+        workspace: req.team._id,
+      });
+      if (!currentTeam)
+        return res.status(404).json({
+          success: false,
+          message: "Team not found in this workspace",
+        });
+      if (
+        !currentTeam.members.some(
+          (member) => member.toString() === req.body.assignee,
+        )
+      )
+        return res.status(422).json({
+          success: false,
+          message: "Assignee must belong to the selected team",
+        });
+    }
     if (
       !isOwnerOrAdmin &&
+      !isTeamLead &&
       Object.keys(req.body).some((key) => !["status"].includes(key))
     )
       return res.status(403).json({
         success: false,
         message: "Members can only change task status",
+      });
+    if (!isOwnerOrAdmin && req.body.status === "DONE")
+      return res.status(403).json({
+        success: false,
+        message: "Tasks must be approved by a workspace admin or team lead",
       });
     const previousAssignee = req.task.assignee?.toString();
     Object.assign(req.task, req.body);
@@ -209,13 +365,22 @@ router.delete(
     next();
   }),
   loadProjectAccess,
+  requireTaskAccess,
   asyncHandler(async (req, res) => {
-    if (!["OWNER", "ADMIN"].includes(req.membership.role))
+    const isTeamLead =
+      req.membership.role === "TEAM_LEAD" &&
+      req.task.team &&
+      (await WorkspaceTeam.exists({
+        _id: req.task.team,
+        workspace: req.team._id,
+        lead: req.user._id,
+      }));
+    if (!["OWNER", "ADMIN"].includes(req.membership.role) && !isTeamLead)
       return res.status(403).json({
         success: false,
-        message: "Only owners and admins can delete tasks",
+        message: "Only workspace admins or the assigned team lead can delete tasks",
       });
-    await req.task.deleteOne();
+    await deleteTaskData([req.task._id]);
     res.status(204).send();
   }),
 );
@@ -232,12 +397,22 @@ router.patch(
     next();
   }),
   loadProjectAccess,
+  requireTaskAccess,
   validate(
     z.object({ status: taskInput.shape.status, position: z.number().min(0) }),
   ),
   asyncHandler(async (req, res) => {
+    const isTeamLead =
+      req.membership.role === "TEAM_LEAD" &&
+      req.task.team &&
+      (await WorkspaceTeam.exists({
+        _id: req.task.team,
+        workspace: req.team._id,
+        lead: req.user._id,
+      }));
     const isAllowed =
       ["OWNER", "ADMIN"].includes(req.membership.role) ||
+      isTeamLead ||
       [req.task.createdBy, req.task.assignee].some(
         (id) => id && id.toString() === req.user._id.toString(),
       );
@@ -245,6 +420,14 @@ router.patch(
       return res
         .status(403)
         .json({ success: false, message: "You cannot move this task" });
+    if (
+      !["OWNER", "ADMIN"].includes(req.membership.role) &&
+      req.body.status === "DONE"
+    )
+      return res.status(403).json({
+        success: false,
+        message: "Tasks must be approved by a workspace admin or team lead",
+      });
     const previousStatus = req.task.status;
     Object.assign(req.task, req.body);
     await req.task.save();
@@ -280,6 +463,7 @@ router.post(
     next();
   }),
   loadProjectAccess,
+  requireTaskAccess,
   asyncHandler(async (req, res) => {
     if (req.task.assignee?.toString() !== req.user._id.toString())
       return res.status(403).json({
@@ -303,10 +487,20 @@ router.post(
     const projectLeads = req.project.teamLeads.map((member) =>
       member.toString(),
     );
+    const taskTeamLeads = req.task.team
+      ? await WorkspaceTeam.find({
+          _id: req.task.team,
+          workspace: req.team._id,
+          lead: { $ne: null },
+        }).distinct("lead")
+      : [];
     const reviewers = req.team.members.filter(
       (member) =>
-        (["OWNER"].includes(member.role) ||
-          projectLeads.includes(member.user.toString())) &&
+        (["OWNER", "ADMIN"].includes(member.role) ||
+          projectLeads.includes(member.user.toString()) ||
+          taskTeamLeads.some(
+            (lead) => lead.toString() === member.user.toString(),
+          )) &&
         member.user.toString() !== req.user._id.toString(),
     );
     const notifications = await Notification.insertMany(
@@ -340,12 +534,24 @@ router.post(
     next();
   }),
   loadProjectAccess,
+  requireTaskAccess,
   validate(z.object({ feedback: z.string().trim().min(2).max(3000) })),
   asyncHandler(async (req, res) => {
     const isProjectLead = req.project.teamLeads.some(
       (member) => member.toString() === req.user._id.toString(),
     );
-    if (!isProjectLead && !["OWNER", "ADMIN"].includes(req.membership.role))
+    const isTeamLead =
+      req.task.team &&
+      (await WorkspaceTeam.exists({
+        _id: req.task.team,
+        workspace: req.team._id,
+        lead: req.user._id,
+      }));
+    if (
+      !isProjectLead &&
+      !isTeamLead &&
+      !["OWNER", "ADMIN"].includes(req.membership.role)
+    )
       return res.status(403).json({
         success: false,
         message: "Only a project team leader can request changes",
@@ -392,12 +598,24 @@ router.post(
     next();
   }),
   loadProjectAccess,
+  requireTaskAccess,
   validate(z.object({ feedback: z.string().trim().max(3000).optional() })),
   asyncHandler(async (req, res) => {
     const isProjectLead = req.project.teamLeads.some(
       (member) => member.toString() === req.user._id.toString(),
     );
-    if (!isProjectLead && !["OWNER", "ADMIN"].includes(req.membership.role))
+    const isTeamLead =
+      req.task.team &&
+      (await WorkspaceTeam.exists({
+        _id: req.task.team,
+        workspace: req.team._id,
+        lead: req.user._id,
+      }));
+    if (
+      !isProjectLead &&
+      !isTeamLead &&
+      !["OWNER", "ADMIN"].includes(req.membership.role)
+    )
       return res.status(403).json({
         success: false,
         message: "Only a project team leader can approve tasks",

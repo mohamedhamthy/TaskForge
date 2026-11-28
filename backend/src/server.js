@@ -7,6 +7,9 @@ import http from "node:http";
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import User from "./models/User.js";
+import Team from "./models/Team.js";
+import Project from "./models/Project.js";
 import { connectDatabase } from "./config/db.js";
 import authRoutes from "./routes/auth.js";
 import teamRoutes from "./routes/teams.js";
@@ -15,6 +18,9 @@ import taskRoutes from "./routes/tasks.js";
 import commentRoutes from "./routes/comments.js";
 import notificationRoutes from "./routes/notifications.js";
 import activityRoutes from "./routes/activity.js";
+import workspaceTeamRoutes from "./routes/workspaceTeams.js";
+import workspaceInvitationRoutes from "./routes/workspaceInvitations.js";
+import invitationRoutes from "./routes/invitations.js";
 
 const nodeEnv = process.env.NODE_ENV || "development";
 const jwtSecret = process.env.JWT_SECRET?.trim();
@@ -99,6 +105,9 @@ app.get("/api/health", (req, res) => {
   });
 });
 app.use("/api/auth", authRoutes);
+app.use("/api/invitations", invitationRoutes);
+app.use("/api/workspaces/:workspaceId/teams", workspaceTeamRoutes);
+app.use("/api/workspaces/:workspaceId/invitations", workspaceInvitationRoutes);
 app.use("/api/teams", teamRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/tasks", taskRoutes);
@@ -112,36 +121,114 @@ app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const status =
     error.status ||
-    (error.name === "ValidationError"
-      ? 422
-      : error.type === "entity.parse.failed"
-        ? 400
-        : 500);
+    (error.code === 11000
+      ? 409
+      : error.name === "ValidationError"
+        ? 422
+        : error.name === "CastError" || error.type === "entity.parse.failed"
+          ? 400
+          : 500);
   if (status >= 500) console.error("Request failed:", error.name);
   res.status(status).json({
     success: false,
-    message: nodeEnv === "production" ? "Internal server error" : error.message,
+    message:
+      error.code === 11000
+        ? "A record with this value already exists"
+        : nodeEnv === "production"
+          ? "Internal server error"
+          : error.message,
   });
 });
 
 const httpServer = http.createServer(app);
 const io = new Server(httpServer, { cors: corsOptions });
 io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (!token) return next(new Error("Authentication required"));
+  let payload;
   try {
-    const token = socket.handshake.auth?.token;
-    if (!token) return next(new Error("Authentication required"));
-    socket.userId = jwt.verify(token, jwtSecret).userId;
-    next();
+    payload = jwt.verify(token, jwtSecret);
   } catch {
-    next(new Error("Invalid socket token"));
+    return next(new Error("Invalid socket token"));
   }
+  void User.findById(payload.userId)
+    .select("tokenVersion mustChangePassword")
+    .then((user) => {
+      if (
+        !user ||
+        payload.tokenVersion !== user.tokenVersion ||
+        user.mustChangePassword
+      )
+        return next(new Error("Invalid socket token"));
+      socket.userId = user._id.toString();
+      next();
+    })
+    .catch((error) => {
+      console.error("Socket authentication failed:", error.name);
+      next(new Error("Socket authentication failed"));
+    });
 });
 io.on("connection", (socket) => {
   socket.join(`user:${socket.userId}`);
-  socket.on("room:join", ({ type, id }) => {
-    if (["team", "project"].includes(type) && id) socket.join(`${type}:${id}`);
+  socket.on("room:join", (request = {}, acknowledge) => {
+    void (async () => {
+      if (!request || typeof request !== "object" || Array.isArray(request)) {
+        acknowledge?.({ success: false });
+        return;
+      }
+      const { type, id } = request;
+      if (
+        !["team", "project"].includes(type) ||
+        typeof id !== "string" ||
+        !mongoose.isValidObjectId(id)
+      ) {
+        acknowledge?.({ success: false });
+        return;
+      }
+
+      let teamId = id;
+      if (type === "project") {
+        const project = await Project.findById(id).select("team");
+        if (!project) {
+          socket.emit("room:access_denied", { type, id });
+          acknowledge?.({ success: false });
+          return;
+        }
+        teamId = project.team.toString();
+      }
+
+      const isMember = await Team.exists({
+        _id: teamId,
+        "members.user": socket.userId,
+      });
+      if (!isMember) {
+        socket.emit("room:access_denied", { type, id });
+        acknowledge?.({ success: false });
+        return;
+      }
+      await socket.join(`${type}:${id}`);
+      acknowledge?.({ success: true });
+    })().catch((error) => {
+      console.error("Socket room authorization failed:", error.name);
+      socket.emit("room:access_denied", {
+        type: typeof request?.type === "string" ? request.type : "",
+        id: typeof request?.id === "string" ? request.id : "",
+      });
+      acknowledge?.({ success: false });
+    });
   });
-  socket.on("room:leave", ({ type, id }) => socket.leave(`${type}:${id}`));
+  socket.on("room:leave", (request = {}) => {
+    if (
+      !request ||
+      typeof request !== "object" ||
+      Array.isArray(request) ||
+      !["team", "project"].includes(request.type) ||
+      typeof request.id !== "string" ||
+      !mongoose.isValidObjectId(request.id)
+    )
+      return;
+    socket.leave(`${request.type}:${request.id}`);
+  });
 });
 app.set("io", io);
 

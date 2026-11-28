@@ -27,6 +27,7 @@ export default function RoleSelect({
   formatRole,
   label,
   disabled = false,
+  canAssignAdmin = false,
 }) {
   const selectedRole = roles.find((item) => item.value === value);
   const selectedLabel = formatRole
@@ -59,7 +60,9 @@ export default function RoleSelect({
         </button>
       )}
     >
-      {roles.map((role) => (
+      {roles
+        .filter((role) => role.value !== "ADMIN" || canAssignAdmin)
+        .map((role) => (
         <button
           className="flex w-full items-center rounded-md px-2.5 py-2 text-left text-sm text-ink hover:bg-canvas focus-visible:outline-coral"
           key={role.value}

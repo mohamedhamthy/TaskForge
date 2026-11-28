@@ -8,6 +8,12 @@ const taskSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    team: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "WorkspaceTeam",
+      default: null,
+      index: true,
+    },
     title: { type: String, required: true, trim: true, maxlength: 180 },
     description: { type: String, trim: true, maxlength: 5000, default: "" },
     status: {

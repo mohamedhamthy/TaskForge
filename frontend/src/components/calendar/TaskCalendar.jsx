@@ -18,7 +18,7 @@ import { ArrowLeft, ArrowRight, CalendarDays, Clock3 } from "lucide-react";
 import { dynamicStyles } from "../../tailwindStyles.js";
 
 const views = ["Month", "Week", "Agenda"];
-const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function taskDate(task) {
   if (!task.dueDate) return null;
@@ -111,6 +111,9 @@ export default function TaskCalendar({
   onOpenTask,
   onScheduleTask,
   onCreateTask,
+  hasProjects = true,
+  canCreateTask = true,
+  weekStartsOn = 1,
   canScheduleTasks,
   error,
 }) {
@@ -120,6 +123,10 @@ export default function TaskCalendar({
     () => tasks.filter((task) => taskDate(task)),
     [tasks],
   );
+  const orderedWeekdays = useMemo(
+    () => [...weekdays.slice(weekStartsOn), ...weekdays.slice(0, weekStartsOn)],
+    [weekStartsOn],
+  );
   const unscheduledTasks = useMemo(
     () => tasks.filter((task) => !taskDate(task)),
     [tasks],
@@ -127,14 +134,14 @@ export default function TaskCalendar({
   const days = useMemo(() => {
     const start =
       view === "Week"
-        ? startOfWeek(date, { weekStartsOn: 1 })
-        : startOfWeek(startOfMonth(date), { weekStartsOn: 1 });
+        ? startOfWeek(date, { weekStartsOn })
+        : startOfWeek(startOfMonth(date), { weekStartsOn });
     const end =
       view === "Week"
-        ? endOfWeek(date, { weekStartsOn: 1 })
-        : endOfWeek(endOfMonth(date), { weekStartsOn: 1 });
+        ? endOfWeek(date, { weekStartsOn })
+        : endOfWeek(endOfMonth(date), { weekStartsOn });
     return eachDayOfInterval({ start, end });
-  }, [date, view]);
+  }, [date, view, weekStartsOn]);
   const agendaTasks = useMemo(
     () =>
       [...scheduledTasks].sort(
@@ -170,13 +177,15 @@ export default function TaskCalendar({
               : "Review scheduled work and ask an owner or admin to change due dates."}
           </p>
         </div>
-        <button
-          type="button"
-          className="rounded-[var(--radius-sm)] bg-navy px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
-          onClick={onCreateTask}
-        >
-          Add task
-        </button>
+        {hasProjects && canCreateTask && (
+          <button
+            type="button"
+            className="rounded-[var(--radius-sm)] bg-navy px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+            onClick={onCreateTask}
+          >
+            Add task
+          </button>
+        )}
       </div>
 
       {error && (
@@ -283,7 +292,7 @@ export default function TaskCalendar({
                 role="grid"
                 aria-label={`${view} calendar`}
               >
-                {weekdays.map((day) => (
+                {orderedWeekdays.map((day) => (
                   <div
                     className="border-b border-r border-line bg-canvas px-2 py-2 text-xs font-semibold text-muted"
                     key={day}

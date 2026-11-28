@@ -12,7 +12,22 @@ export function CreateTaskModal({
   setTaskForm,
   projects,
   teamMembers,
+  workspaceTeams = [],
+  isTeamLead = false,
 }) {
+  const selectedTeam = workspaceTeams.find(
+    (team) => team._id === taskForm.team,
+  );
+  const assignableMembers = selectedTeam
+    ? teamMembers.filter((member) =>
+        selectedTeam.members?.some(
+          (teamMember) =>
+            String(teamMember?._id || teamMember) ===
+            String(member.user?._id || member.user),
+        ),
+      )
+    : teamMembers;
+
   return (
     <Modal
       eyebrow="WORK ITEM"
@@ -53,13 +68,33 @@ export function CreateTaskModal({
           ))}
         </select>
       </FormField>
+      <FormField label="Team">
+        <select
+          required={isTeamLead}
+          value={taskForm.team}
+          onChange={(event) =>
+            setTaskForm({
+              ...taskForm,
+              team: event.target.value,
+              assignee: "",
+            })
+          }
+        >
+          {!isTeamLead && <option value="">No specific team</option>}
+          {workspaceTeams.map((team) => (
+            <option key={team._id} value={team._id}>
+              {team.name}
+            </option>
+          ))}
+        </select>
+      </FormField>
       <FormField label="Assignee">
         <select
           value={taskForm.assignee}
           onChange={updateField(setTaskForm, taskForm, "assignee")}
         >
           <option value="">Unassigned</option>
-          {teamMembers
+          {assignableMembers
             .filter((member) => member.role !== "OWNER")
             .map((member) => (
               <option
@@ -79,8 +114,15 @@ export function CreateTaskModal({
           <option value="LOW">Low</option>
           <option value="MEDIUM">Medium</option>
           <option value="HIGH">High</option>
-          <option value="URGENT">Urgent</option>
+          <option value="URGENT">Critical</option>
         </select>
+      </FormField>
+      <FormField label="Deadline">
+        <input
+          type="date"
+          value={taskForm.dueDate}
+          onChange={updateField(setTaskForm, taskForm, "dueDate")}
+        />
       </FormField>
     </Modal>
   );
@@ -204,6 +246,78 @@ export function CreateMemberModal({
           <option value="TEAM_LEAD">Team Lead</option>
         </select>
       </FormField>
+    </Modal>
+  );
+}
+
+export function InviteWorkspaceMemberModal({
+  onClose,
+  onSubmit,
+  saving,
+  email,
+  setEmail,
+  role,
+  setRole,
+  isOwner,
+  invitationUrl,
+  emailSent,
+  copied,
+  onCopy,
+}) {
+  return (
+    <Modal
+      eyebrow="WORKSPACE ACCESS"
+      title="Invite registered member"
+      description={
+        <p className="[margin:-4px_0_2px] text-muted [font-size:11px] [line-height:1.5]">
+          Invite someone by email. The link can also be copied and shared
+          securely if email delivery is not configured.
+        </p>
+      }
+      onClose={onClose}
+      onSubmit={onSubmit}
+      submitting={saving}
+      submitLabel={saving ? "Inviting..." : invitationUrl ? "Create another invitation" : "Create invitation"}
+    >
+      <FormField label="Invitee email">
+        <input
+          autoFocus
+          required
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder="member@company.com"
+        />
+      </FormField>
+      <FormField label="Workspace role">
+        <select value={role} onChange={(event) => setRole(event.target.value)}>
+          <option value="MEMBER">Member</option>
+          <option value="TEAM_LEAD">Team Lead</option>
+          {isOwner && <option value="ADMIN">Admin</option>}
+        </select>
+      </FormField>
+      {invitationUrl && (
+        <section
+          className="rounded-lg border border-line bg-canvas p-3"
+          aria-live="polite"
+        >
+          <p className="mb-2 text-sm font-medium text-ink">
+            {emailSent ? "Invitation email sent." : "Invitation created. Copy this secure link to share."}
+          </p>
+          <div className="flex gap-2">
+            <input
+              aria-label="Workspace invitation link"
+              className="min-w-0 flex-1"
+              readOnly
+              value={invitationUrl}
+              onClick={(event) => event.currentTarget.select()}
+            />
+            <button type="button" className="action-button border border-line" onClick={onCopy}>
+              {copied ? "Copied" : "Copy link"}
+            </button>
+          </div>
+        </section>
+      )}
     </Modal>
   );
 }

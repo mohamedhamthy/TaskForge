@@ -12,6 +12,7 @@ export function mapTask(
   task,
   {
     project,
+    projectId,
     index,
     projectIndex = index,
     userId,
@@ -25,8 +26,13 @@ export function mapTask(
     id: task._id,
     title: task.title,
     project,
+    projectId,
+    teamId: task.team?._id || task.team || null,
     status: statusMap[task.status] || "backlog",
-    priority: task.priority[0] + task.priority.slice(1).toLowerCase(),
+    priority:
+      task.priority === "URGENT"
+        ? "Critical"
+        : task.priority[0] + task.priority.slice(1).toLowerCase(),
     tag: task.labels?.[0] || "General",
     due:
       dueDate && task.dueDate

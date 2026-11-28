@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -10,8 +10,9 @@ import {
   UserRound,
 } from "lucide-react";
 import { useAuthStore } from "../store/auth";
+import { api } from "../services/api";
 
-export default function AuthScreen() {
+export default function AuthScreen({ invitationToken = "" }) {
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -21,6 +22,8 @@ export default function AuthScreen() {
   const [mode, setMode] = useState("login");
   const [formErrors, setFormErrors] = useState({});
   const [success, setSuccess] = useState("");
+  const [invitation, setInvitation] = useState(null);
+  const [invitationError, setInvitationError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const { login, createAccount, loading, error, clearError } = useAuthStore();
   const isRegistering = mode === "register";
@@ -31,6 +34,24 @@ export default function AuthScreen() {
     ["One number", /[0-9]/.test(form.password)],
     ["One special character", /[^A-Za-z0-9]/.test(form.password)],
   ];
+
+  useEffect(() => {
+    if (!invitationToken) return undefined;
+    let active = true;
+    api
+      .invitation(invitationToken)
+      .then(({ data }) => {
+        if (!active) return;
+        setInvitation(data);
+        setForm((current) => ({ ...current, email: data.email }));
+      })
+      .catch((requestError) => {
+        if (active) setInvitationError(requestError.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [invitationToken]);
 
   const updateField = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -56,16 +77,17 @@ export default function AuthScreen() {
       if (Object.keys(errors).length) return;
 
       try {
-        const response = await createAccount({
+        await createAccount({
           name: form.name.trim(),
           email: form.email.trim(),
           password: form.password,
           confirmPassword: form.confirmPassword,
         });
-        const role = response.data.user.role === "OWNER" ? "Owner" : "Member";
-        setSuccess(
-          `Your ${role} account was created. Sign in to continue.`,
-        );
+        if (invitationToken) {
+          await login({ email: form.email.trim(), password: form.password });
+          return;
+        }
+        setSuccess("Registration successful! Sign in to create your workspace.");
         setForm((current) => ({
           ...current,
           name: "",
@@ -155,8 +177,18 @@ export default function AuthScreen() {
             </div>
           </div>
         </div>
-        <div className="relative z-[1] text-xs text-white/70 max-[720px]:hidden">
-          Realtime workspace for teams that build with intention <span>✦</span>
+        <div className="relative z-[1] flex items-center justify-between gap-4 text-xs text-white/70">
+          <span className="max-[720px]:hidden">
+            Realtime workspace for teams that build with intention <span>✦</span>
+          </span>
+          <a
+            href="https://hamthy.dev"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 font-semibold text-white/80 hover:text-white"
+          >
+            Developed by hamthy.dev
+          </a>
         </div>
       </div>
       <section className="grid place-items-center px-10 py-10 max-[720px]:px-6 max-[720px]:py-9">
@@ -172,10 +204,17 @@ export default function AuthScreen() {
           </p>
           <h2>{isRegistering ? "Create your account." : "Pick up where you left off."}</h2>
           <p className="mb-7 mt-2 text-sm text-muted">
-            {isRegistering
+            {invitation
+              ? `Accept your invitation to ${invitation.workspaceName} as ${invitation.role.replace("_", " ")}.`
+              : isRegistering
               ? "Join your team on taskforge."
               : "Sign in to your taskforge workspace."}
           </p>
+          {invitationError && (
+            <p className="mb-4 rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">
+              {invitationError}
+            </p>
+          )}
           <form
             onSubmit={submit}
             className="grid gap-4 [&_label_>_span]:mb-2 [&_label_>_span]:block [&_label_>_span]:text-sm [&_label_>_span]:font-semibold [&_label_>_span]:text-ink"
@@ -208,6 +247,7 @@ export default function AuthScreen() {
                   autoComplete="email"
                   value={form.email}
                   onChange={(event) => updateField("email", event.target.value)}
+                  readOnly={Boolean(invitation)}
                   placeholder="you@company.com"
                   aria-invalid={Boolean(formErrors.email)}
                 />
@@ -310,7 +350,7 @@ export default function AuthScreen() {
               {loading
                 ? isRegistering
                   ? "Creating account..."
-                  : "Connecting..."
+                  : "Signing in..."
                 : isRegistering
                   ? "Create account"
                   : "Sign in"}{" "}

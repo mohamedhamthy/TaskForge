@@ -1,33 +1,13 @@
 import { useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { dynamicStyles } from "../../tailwindStyles.js";
-
-const activity = [
-  {
-    initials: "KM",
-    color: "mint",
-    text: "Kumar moved",
-    strong: "Create payment API",
-    time: "12 min ago",
-  },
-  {
-    initials: "PN",
-    color: "lilac",
-    text: "Priya commented on",
-    strong: "Design empty states",
-    time: "38 min ago",
-  },
-  {
-    initials: "JR",
-    color: "sky",
-    text: "Jordan completed",
-    strong: "Review auth flows",
-    time: "1 hr ago",
-  },
-];
+import Avatar from "../ui/Avatar";
 
 export default function DashboardInsights({
-  isOwner,
+  canManageProjects,
+  activityItems,
+  projects,
+  tasks,
   onCreateProject,
   onOpenMembers,
   onViewActivity,
@@ -45,7 +25,11 @@ export default function DashboardInsights({
         <div className="flex items-center justify-between [&_h2]:m-0 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:tracking-tight [&_p]:mt-2 [&_p]:text-sm [&_p]:text-muted">
           <div>
             <h2>Recent activity</h2>
-            <p>Latest updates from your team</p>
+            <p>
+              {projects[0]
+                ? `Latest updates in ${projects[0].name}`
+                : "Create a project to start tracking activity."}
+            </p>
           </div>
           <button
             className="border-0 bg-transparent text-xs font-semibold text-coral hover:underline [&_span]:ml-1 [&_span]:text-sm"
@@ -55,22 +39,26 @@ export default function DashboardInsights({
           </button>
         </div>
         <div className="[margin-top:21px]">
-          {activity.map((item) => (
+          {activityItems.slice(0, 3).map((item) => (
             <div
               className="flex gap-3 border-t border-line py-3 [&_p]:m-0 [&_p]:text-sm [&_p]:text-muted [&_strong]:font-semibold [&_strong]:text-ink [&_small]:mt-1 [&_small]:block [&_small]:text-xs [&_small]:text-muted"
-              key={item.strong}
+              key={item._id}
             >
-              <div
-                className={`inline-grid h-8 w-8 place-items-center rounded-full text-xs font-bold shrink-0 ${dynamicStyles.avatar[item.color]}`}
-              >
-                {item.initials}
-              </div>
+              <Avatar as="div" name={item.user?.name || "Team member"} />
               <p>
-                {item.text} <strong>{item.strong}</strong>
-                <small>{item.time}</small>
+                <strong>{item.user?.name || "Team member"}</strong>{" "}
+                {item.action}
+                <small>{new Date(item.createdAt).toLocaleString()}</small>
               </p>
             </div>
           ))}
+          {!activityItems.length && (
+            <p className="border-t border-line py-3 text-sm text-muted">
+              {projects.length
+                ? "No activity recorded yet."
+                : "Activity will appear here when your workspace has a project."}
+            </p>
+          )}
         </div>
       </div>
       <div className="rounded-[var(--radius-md)] border border-line bg-paper p-5 shadow-[var(--shadow-card)]">
@@ -95,7 +83,7 @@ export default function DashboardInsights({
                 className="absolute [z-index:5] [top:calc(100%_+_6px)] [right:0] grid [min-width:150px] [padding:5px] [border:1px_solid_var(--line)] [border-radius:7px] bg-paper [box-shadow:0_8px_24px_rgba(37,_36,_42,_0.12)] [&_button]:[padding:9px_10px] [&_button]:border-0 [&_button]:[border-radius:4px] [&_button]:text-ink [&_button]:[background:transparent] [&_button]:text-left [&_button]:[font:inherit] [&_button]:text-xs [&_button]:[cursor:pointer] [&_button:hover]:[background:var(--line)]"
                 id="progress-menu"
               >
-                {isOwner && (
+                {canManageProjects && (
                   <button
                     type="button"
                     onClick={() => runAction(onCreateProject)}
@@ -110,35 +98,45 @@ export default function DashboardInsights({
             )}
           </div>
         </div>
-        <div className="[margin-top:23px]">
-          <div className="flex items-center gap-2 text-sm [&_b]:font-medium [&_span:last-child]:ml-auto [&_span:last-child]:text-xs [&_span:last-child]:text-muted">
-            <span className={`inline-block h-2 w-2 shrink-0 rounded-sm ${dynamicStyles.color.coral}`}></span>
-            <b>E-commerce Platform</b>
-            <span>68%</span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-canvas">
-            <span className={`block h-full w-[68%] rounded-full ${dynamicStyles.color.coral}`}></span>
-          </div>
-        </div>
-        <div className="[margin-top:23px]">
-          <div className="flex items-center gap-2 text-sm [&_b]:font-medium [&_span:last-child]:ml-auto [&_span:last-child]:text-xs [&_span:last-child]:text-muted">
-            <span className={`inline-block h-2 w-2 shrink-0 rounded-sm ${dynamicStyles.color.sky}`}></span>
-            <b>Mobile App</b>
-            <span>42%</span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-canvas">
-            <span className={`block h-full w-[42%] rounded-full ${dynamicStyles.color.sky}`}></span>
-          </div>
-        </div>
-        <div className="[margin-top:23px]">
-          <div className="flex items-center gap-2 text-sm [&_b]:font-medium [&_span:last-child]:ml-auto [&_span:last-child]:text-xs [&_span:last-child]:text-muted">
-            <span className={`inline-block h-2 w-2 shrink-0 rounded-sm ${dynamicStyles.color.lilac}`}></span>
-            <b>Marketing Website</b>
-            <span>85%</span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-canvas">
-            <span className={`block h-full w-[85%] rounded-full ${dynamicStyles.color.lilac}`}></span>
-          </div>
+        <div className="[margin-top:23px] space-y-5">
+          {projects.slice(0, 3).map((project, index) => {
+            const projectTasks = tasks.filter(
+              (task) => task.projectId === project._id,
+            );
+            const completedTasks = projectTasks.filter(
+              (task) => task.status === "done",
+            ).length;
+            const progress = projectTasks.length
+              ? Math.round((completedTasks / projectTasks.length) * 100)
+              : 0;
+            const color = ["coral", "sky", "lilac"][index];
+
+            return (
+              <div key={project._id}>
+                <div className="flex items-center gap-2 text-sm [&_b]:truncate [&_b]:font-medium [&_span:last-child]:ml-auto [&_span:last-child]:shrink-0 [&_span:last-child]:text-xs [&_span:last-child]:text-muted">
+                  <span
+                    className={`inline-block h-2 w-2 shrink-0 rounded-sm ${dynamicStyles.color[color]}`}
+                  />
+                  <b>{project.name}</b>
+                  <span>{progress}%</span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-canvas">
+                  <span
+                    className={`block h-full rounded-full ${dynamicStyles.color[color]}`}
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+                {!projectTasks.length && (
+                  <p className="mt-1 text-xs text-muted">No tasks yet</p>
+                )}
+              </div>
+            );
+          })}
+          {!projects.length && (
+            <p className="text-sm text-muted">
+              Project progress will appear here after you create a project.
+            </p>
+          )}
         </div>
       </div>
     </section>

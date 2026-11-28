@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Copy, KeyRound, X } from "lucide-react";
 import { api } from "../services/api";
 
@@ -8,6 +8,7 @@ export default function TeamMembersModal({
   currentUserId,
   isOwner,
   isAdmin,
+  onMemberRemoved,
   onClose,
 }) {
   const [resetTarget, setResetTarget] = useState(null);
@@ -15,6 +16,64 @@ export default function TeamMembersModal({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
+  const [invitations, setInvitations] = useState([]);
+  const [invitationsLoading, setInvitationsLoading] = useState(true);
+  const [revokingInvitation, setRevokingInvitation] = useState("");
+  const [removingMember, setRemovingMember] = useState("");
+
+  useEffect(() => {
+    if (!isOwner && !isAdmin) return undefined;
+    let active = true;
+    api
+      .workspaceInvitations(teamId)
+      .then(({ data }) => {
+        if (active) setInvitations(data || []);
+      })
+      .catch((error) => {
+        if (active) setMessage(error.message);
+      })
+      .finally(() => {
+        if (active) setInvitationsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, isOwner, teamId]);
+
+  const revokeInvitation = async (invitationId) => {
+    setRevokingInvitation(invitationId);
+    setMessage("");
+    try {
+      await api.revokeWorkspaceInvitation(teamId, invitationId);
+      setInvitations((current) =>
+        current.map((invitation) =>
+          invitation._id === invitationId
+            ? { ...invitation, status: "REVOKED" }
+            : invitation,
+        ),
+      );
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setRevokingInvitation("");
+    }
+  };
+
+  const removeMember = async (member) => {
+    const memberId = member.user?._id || member.user;
+    if (!window.confirm(`Remove ${member.user?.name || "this member"} from the workspace?`))
+      return;
+    setRemovingMember(memberId);
+    setMessage("");
+    try {
+      await api.removeMember(teamId, memberId);
+      onMemberRemoved(memberId);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setRemovingMember("");
+    }
+  };
 
   const canResetPassword = (member) => {
     const memberId = member.user?._id || member.user;
@@ -81,7 +140,9 @@ export default function TeamMembersModal({
           </button>
         </div>
         <div className="[margin-top:20px]">
-          {members.map((member) => (
+          {members.map((member) => {
+            const memberId = member.user?._id || member.user;
+            return (
             <div
               className="flex items-center [gap:10px] [padding:12px_0] [border-top:1px_solid_#f0f0ec] [&_strong]:text-ink [&_small]:[display:block] [&_small]:[margin-top:4px] [&_small]:text-muted [&_small]:[font-size:9px] [&_>_div:nth-child(2)]:grid [&_>_div:nth-child(2)]:flex-1 [&_>_div:nth-child(2)]:[gap:3px] [&_>_span]:[padding:4px_7px] [&_>_span]:[border-radius:4px] [&_>_span]:[color:#b85e51] [&_>_span]:[background:#fff0ed] [&_>_span]:[font-size:8px] [&_>_span]:font-bold [&_>_span]:uppercase max-[520px]:[align-items:flex-start] max-[520px]:[flex-wrap:wrap] dark:[&_small]:text-muted"
               key={member.user?._id || member.user}
@@ -111,10 +172,60 @@ export default function TeamMembersModal({
                     Reset password
                   </button>
                 )}
+                {(isOwner ||
+                  (isAdmin && !["OWNER", "ADMIN"].includes(member.role))) &&
+                  memberId !== currentUserId && (
+                    <button
+                      type="button"
+                      className="text-xs text-muted hover:text-rose-700"
+                      disabled={Boolean(removingMember)}
+                      onClick={() => removeMember(member)}
+                    >
+                      {removingMember === memberId ? "Removing..." : "Remove"}
+                    </button>
+                  )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
+        {(isOwner || isAdmin) && (
+          <section className="mt-6 border-t border-line pt-4">
+            <h3 className="font-display text-sm font-semibold">Workspace invitations</h3>
+            {invitationsLoading ? (
+              <p className="mt-2 text-sm text-muted" role="status">Loading invitations...</p>
+            ) : invitations.length ? (
+              <ul className="mt-2 divide-y divide-line">
+                {invitations.map((invitation) => (
+                  <li
+                    className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                    key={invitation._id}
+                  >
+                    <span className="min-w-0">
+                      <strong className="block truncate">{invitation.email}</strong>
+                      <small className="text-muted">
+                        {invitation.role.replace("_", " ")} · {invitation.status.toLowerCase()}
+                      </small>
+                    </span>
+                    {invitation.status === "PENDING" && (
+                      <button
+                        type="button"
+                        className="action-button border border-line"
+                        disabled={Boolean(revokingInvitation)}
+                        onClick={() => revokeInvitation(invitation._id)}
+                      >
+                        {revokingInvitation === invitation._id ? "Revoking..." : "Revoke"}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-muted">No invitations yet.</p>
+            )}
+            {message && <p className="mt-2 text-sm text-rose-700" role="alert">{message}</p>}
+          </section>
+        )}
         {resetTarget && (
           <section
             className="[margin-top:18px] [padding:14px] [border:1px_solid_var(--line)] [border-radius:7px] [background:#fffaf7] [&_h3]:[margin:0] [&_h3]:[font:600_13px_'Space_Grotesk'] [&_p]:[margin:7px_0_11px] [&_p]:text-muted [&_p]:[font-size:10px] [&_p]:[line-height:1.5] dark:border-line dark:[background:#202328] dark:[&_p]:[color:#ffaaa0]"

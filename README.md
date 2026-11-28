@@ -63,6 +63,8 @@ Run these commands from the repository root in PowerShell.
    | `MONGODB_URI` | MongoDB connection string |
    | `JWT_SECRET` | Secret used to sign authentication tokens; must be changed from the example |
    | `CLIENT_ORIGIN` | Allowed frontend origin; defaults to `http://127.0.0.1:5173` |
+   | `FRONTEND_URL` | Frontend URL used to build invitation links |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Optional SMTP delivery for workspace invitations; links can be shared manually when omitted |
    | `NODE_ENV` | Runtime environment, usually `development` locally |
 
 4. The frontend works with local API and Socket.IO URLs during development. To override them, copy the frontend example and edit the values:
@@ -170,6 +172,8 @@ Set these variables in the Railway service settings (do not commit production `.
 - `MONGODB_URI` — your MongoDB Atlas connection string
 - `JWT_SECRET` — a unique, randomly generated secret of at least 32 characters
 - `CLIENT_ORIGIN` — the exact HTTPS origin of the deployed frontend, with no path (for example, `https://your-frontend.up.railway.app`)
+- `FRONTEND_URL` — the deployed frontend URL used in workspace invitation links
+- Optional `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` to deliver invitation emails. Without SMTP, workspace admins can copy and share the generated invite link.
 - Railway supplies `PORT`; the API listens on it and binds to `0.0.0.0`.
 
 Generate a secret locally with Node.js and add the output directly to Railway's backend variables:

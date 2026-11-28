@@ -53,7 +53,11 @@ export default function TeamPermissions({
                   label={`Role for ${member.user?.name || "member"}`}
                   value={role}
                   formatRole={formatRole}
-                  disabled={memberUserId === userId}
+                  canAssignAdmin={isOwner}
+                  disabled={
+                    memberUserId === userId ||
+                    (!isOwner && role === "ADMIN")
+                  }
                   onChange={(nextRole) =>
                     onChangeMemberRole(memberUserId, nextRole)
                   }

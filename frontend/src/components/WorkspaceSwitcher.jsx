@@ -6,18 +6,24 @@ import { api } from "../services/api";
 export default function WorkspaceSwitcher({
   teams,
   activeTeam,
-  isOwner,
+  canCreateWorkspace,
+  canManageWorkspace,
   onSelect,
   onCreated,
+  onUpdated,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
+  const [timezone, setTimezone] = useState("UTC");
+  const [weekStartsOn, setWeekStartsOn] = useState("1");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const createWorkspace = async (event) => {
+  const saveWorkspace = async (event) => {
     event.preventDefault();
 
     if (!name.trim()) {
@@ -28,14 +34,27 @@ export default function WorkspaceSwitcher({
     setError("");
 
     try {
-      const response = await api.createTeam({
+      const workspaceData = {
         name: name.trim(),
         description: description.trim(),
-      });
-      onCreated(response.data);
+        logoUrl: logoUrl.trim(),
+        settings: {
+          timezone: timezone.trim(),
+          weekStartsOn: Number(weekStartsOn),
+        },
+      };
+      const response = editOpen
+        ? await api.updateTeam(activeTeam._id, workspaceData)
+        : await api.createTeam(workspaceData);
+      if (editOpen) onUpdated(response.data);
+      else onCreated(response.data);
       setName("");
       setDescription("");
+      setLogoUrl("");
+      setTimezone("UTC");
+      setWeekStartsOn("1");
       setCreateOpen(false);
+      setEditOpen(false);
       setMenuOpen(false);
     } catch (requestError) {
       setError(requestError.message);
@@ -54,9 +73,13 @@ export default function WorkspaceSwitcher({
           aria-haspopup="menu"
           onClick={() => setMenuOpen((open) => !open)}
         >
-          <span className="[width:26px] [height:26px] [border-radius:7px] grid place-items-center [color:#fff] [background:#596479] font-bold">
-            {activeTeam?.name?.slice(0, 1).toUpperCase() || "W"}
-          </span>
+          {activeTeam?.logoUrl ? (
+            <img className="h-[26px] w-[26px] rounded-md object-cover" src={activeTeam.logoUrl} alt="" />
+          ) : (
+            <span className="[width:26px] [height:26px] [border-radius:7px] grid place-items-center [color:#fff] [background:#596479] font-bold">
+              {activeTeam?.name?.slice(0, 1).toUpperCase() || "W"}
+            </span>
+          )}
           <span className="flex-1 min-w-0 [&_b]:[overflow:hidden] [&_b]:[text-overflow:ellipsis] [&_b]:[white-space:nowrap] dark:[&_small]:text-muted">
             <b>{activeTeam?.name || "Select a workspace"}</b>
             <small>Workspace</small>
@@ -72,6 +95,25 @@ export default function WorkspaceSwitcher({
             <p className="[margin:3px_7px_5px] text-muted [font-size:9px] font-bold uppercase">
               Your workspaces
             </p>
+            {canManageWorkspace && activeTeam && (
+              <button
+                className="w-full rounded-md px-2 py-2 text-left text-xs text-ink hover:bg-canvas"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setName(activeTeam.name || "");
+                  setDescription(activeTeam.description || "");
+                  setLogoUrl(activeTeam.logoUrl || "");
+                  setTimezone(activeTeam.settings?.timezone || "UTC");
+                  setWeekStartsOn(String(activeTeam.settings?.weekStartsOn ?? 1));
+                  setError("");
+                  setMenuOpen(false);
+                  setEditOpen(true);
+                }}
+              >
+                Workspace settings
+              </button>
+            )}
             {teams.map((team) => (
               <button
                 className="flex items-center gap-2 w-full [min-height:36px] [padding:6px_8px] border-0 [border-radius:5px] text-ink [background:transparent] text-left [font:inherit] [font-size:11px] [&:hover]:[background:#f7f0ee] [&_>_svg]:[margin-left:auto] [&_>_svg]:text-coral dark:[&:hover]:text-ink dark:[&:hover]:[background:#37343a]"
@@ -90,13 +132,19 @@ export default function WorkspaceSwitcher({
                 {team._id === activeTeam?._id && <Check size={15} />}
               </button>
             ))}
-            {isOwner && (
+            {canCreateWorkspace && (
               <button
                 className="flex items-center gap-2 w-full [min-height:36px] [padding:6px_8px] border-0 [border-radius:5px] text-ink [background:transparent] text-left [font:inherit] [font-size:11px] [&:hover]:[background:#f7f0ee] [margin-top:4px] [border-top:1px_solid_var(--line)] [border-radius:0_0_5px_5px] text-coral dark:[&:hover]:text-ink dark:[&:hover]:[background:#37343a] dark:border-line"
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
                   setCreateOpen(true);
+                  setEditOpen(false);
+                  setName("");
+                  setDescription("");
+                  setLogoUrl("");
+                  setTimezone("UTC");
+                  setWeekStartsOn("1");
                   setError("");
                 }}
               >
@@ -108,33 +156,37 @@ export default function WorkspaceSwitcher({
         )}
       </div>
 
-      {createOpen && (
+      {(createOpen || editOpen) && (
         <div
           className="modal-backdrop dark:[background:rgba(5,_7,_10,_0.74)]"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !saving) {
               setCreateOpen(false);
+              setEditOpen(false);
             }
           }}
         >
           <form
             className="modal-form dark:text-ink dark:border-line dark:bg-paper"
-            onSubmit={createWorkspace}
+            onSubmit={saveWorkspace}
           >
             <div className="flex items-start justify-between [&_h2]:[margin:0] [&_h2]:[font:600_20px_'Space_Grotesk']">
               <div>
                 <p className="[font-size:10px] uppercase [letter-spacing:0.12em] text-coral font-bold [margin:0_0_9px]">
-                  NEW WORKSPACE
+                  {editOpen ? "WORKSPACE SETTINGS" : "NEW WORKSPACE"}
                 </p>
-                <h2>Create workspace</h2>
+                <h2>{editOpen ? "Workspace settings" : "Create workspace"}</h2>
               </div>
               <button
                 type="button"
                 className="border-0 text-muted [background:transparent] [font-size:24px] [line-height:1]"
                 aria-label="Close dialog"
                 disabled={saving}
-                onClick={() => setCreateOpen(false)}
+                onClick={() => {
+                  setCreateOpen(false);
+                  setEditOpen(false);
+                }}
               >
                 <X size={17} />
               </button>
@@ -161,6 +213,37 @@ export default function WorkspaceSwitcher({
                 placeholder="What is this workspace for?"
               />
             </label>
+            <label>
+              Workspace logo URL (optional)
+              <input
+                type="url"
+                maxLength="2048"
+                value={logoUrl}
+                onChange={(event) => setLogoUrl(event.target.value)}
+                placeholder="https://example.com/logo.png"
+              />
+            </label>
+            <label>
+              Time zone
+              <input
+                required
+                maxLength="100"
+                value={timezone}
+                onChange={(event) => setTimezone(event.target.value)}
+                placeholder="UTC"
+              />
+            </label>
+            <label>
+              Week starts on
+              <select
+                value={weekStartsOn}
+                onChange={(event) => setWeekStartsOn(event.target.value)}
+              >
+                <option value="1">Monday</option>
+                <option value="0">Sunday</option>
+                <option value="6">Saturday</option>
+              </select>
+            </label>
             {error && (
               <p
                 className="[margin:0] [color:#a94c43] [font-size:10px] dark:[color:#ffaaa0]"
@@ -174,7 +257,10 @@ export default function WorkspaceSwitcher({
                 type="button"
                 className="action-button [color:#77747a] [border:1px_solid_var(--line)] [background:#fffefa] dark:text-ink dark:border-line dark:[background:#30333a] dark:[&:hover]:[background:#3a3d45]"
                 disabled={saving}
-                onClick={() => setCreateOpen(false)}
+                onClick={() => {
+                  setCreateOpen(false);
+                  setEditOpen(false);
+                }}
               >
                 Cancel
               </button>
@@ -182,7 +268,7 @@ export default function WorkspaceSwitcher({
                 className="action-button [color:#fff] bg-navy [box-shadow:0_4px_10px_rgba(36,_44,_61,_0.17)]"
                 disabled={saving}
               >
-                {saving ? "Creating..." : "Create workspace"}
+                {saving ? "Saving..." : editOpen ? "Save settings" : "Create workspace"}
               </button>
             </div>
           </form>

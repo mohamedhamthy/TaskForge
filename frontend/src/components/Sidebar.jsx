@@ -14,7 +14,8 @@ const projectColors = ["coral", "sky", "lilac", "mint"];
 export default function Sidebar({
   teams,
   activeTeam,
-  isOwner,
+  canManageProjects,
+  canManageWorkspace,
   canCreateWorkspace,
   visibleNavItems,
   activeNav,
@@ -23,6 +24,7 @@ export default function Sidebar({
   settingsOpen,
   onSelectWorkspace,
   onWorkspaceCreated,
+  onWorkspaceUpdated,
   onChangeNav,
   onCreateProject,
   onOpenSettings,
@@ -49,9 +51,11 @@ export default function Sidebar({
       <WorkspaceSwitcher
         teams={teams}
         activeTeam={activeTeam}
-        isOwner={canCreateWorkspace}
+        canCreateWorkspace={canCreateWorkspace}
+        canManageWorkspace={canManageWorkspace}
         onSelect={onSelectWorkspace}
         onCreated={onWorkspaceCreated}
+        onUpdated={onWorkspaceUpdated}
       />
       <nav aria-label="Primary navigation">
         <span className="flex items-center justify-between px-3 pb-2 text-xs font-bold uppercase tracking-wider text-muted">
@@ -80,7 +84,7 @@ export default function Sidebar({
         ))}
         <span className="mt-6 flex items-center justify-between px-3 pb-2 text-xs font-bold uppercase tracking-wider text-muted">
           Projects{" "}
-          {isOwner && (
+          {canManageProjects && (
             <button
               className="relative grid place-items-center border-0 [background:transparent] [color:#9b999b] [width:auto] [padding:0]"
               aria-label="Create project"

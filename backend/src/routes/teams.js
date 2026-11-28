@@ -3,17 +3,51 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import Team from "../models/Team.js";
+import WorkspaceTeam from "../models/WorkspaceTeam.js";
 import User from "../models/User.js";
 import ActivityLog from "../models/ActivityLog.js";
 import Notification from "../models/Notification.js";
 import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler, validate } from "../middleware/validate.js";
 import { loadTeamMembership } from "../middleware/membership.js";
+import { deleteWorkspaceData } from "../services/deleteProjectData.js";
 
 const router = Router();
+const validTimeZone = (timezone) => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+    return true;
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
+};
 const teamInput = z.object({
   name: z.string().trim().min(2).max(100),
   description: z.string().trim().max(500).optional(),
+  logoUrl: z
+    .union([
+      z
+        .string()
+        .trim()
+        .url()
+        .max(2048)
+        .refine((value) => /^https?:\/\//i.test(value)),
+      z.literal(""),
+    ])
+    .optional(),
+  settings: z
+    .object({
+      timezone: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .refine(validTimeZone, "Invalid timezone")
+        .optional(),
+      weekStartsOn: z.number().int().min(0).max(6).optional(),
+    })
+    .optional(),
 });
 router.use(requireAuth);
 
@@ -31,12 +65,6 @@ router.post(
   "/",
   validate(teamInput),
   asyncHandler(async (req, res) => {
-    const isExistingTeamOwner = await Team.exists({ owner: req.user._id });
-    if (req.user.role !== "OWNER" && !isExistingTeamOwner)
-      return res.status(403).json({
-        success: false,
-        message: "Only the account owner can create a workspace",
-      });
     const team = await Team.create({
       ...req.body,
       owner: req.user._id,
@@ -65,10 +93,10 @@ router.patch(
   loadTeamMembership,
   validate(teamInput.partial()),
   asyncHandler(async (req, res) => {
-    if (req.membership.role !== "OWNER")
+    if (!["OWNER", "ADMIN"].includes(req.membership.role))
       return res.status(403).json({
         success: false,
-        message: "Only the team owner can update the team",
+        message: "Only workspace owners and admins can update workspace settings",
       });
     Object.assign(req.team, req.body);
     await req.team.save();
@@ -84,6 +112,7 @@ router.delete(
         success: false,
         message: "Only the team owner can delete the team",
       });
+    await deleteWorkspaceData(req.team._id);
     await req.team.deleteOne();
     res.status(204).send();
   }),
@@ -105,7 +134,10 @@ router.post(
       email: z.string().email(),
       password: z.string().min(8).max(100).optional(),
       role: z.enum(["ADMIN", "TEAM_LEAD", "MEMBER"]).default("MEMBER"),
-    }),
+    }).transform((values) => ({
+      ...values,
+      email: values.email.toLowerCase(),
+    })),
   ),
   asyncHandler(async (req, res) => {
     if (!["OWNER", "ADMIN"].includes(req.membership.role))
@@ -133,6 +165,16 @@ router.post(
       (member) => member.user.toString() === user._id.toString(),
     );
     if (existingMember) {
+      if (user._id.toString() === req.team.owner.toString())
+        return res.status(400).json({
+          success: false,
+          message: "The team owner's role cannot be changed",
+        });
+      if (req.membership.role === "ADMIN" && existingMember.role === "ADMIN")
+        return res.status(403).json({
+          success: false,
+          message: "Only the owner can change admin roles",
+        });
       if (
         req.membership.role === "ADMIN" &&
         !["TEAM_LEAD", "MEMBER"].includes(req.body.role)
@@ -147,13 +189,20 @@ router.post(
         return res
           .status(409)
           .json({ success: false, message: "User is already a team member" });
+      const previousRole = existingMember.role;
       existingMember.role = req.body.role;
       await req.team.save();
+      if (previousRole === "TEAM_LEAD" && req.body.role !== "TEAM_LEAD") {
+        await WorkspaceTeam.updateMany(
+          { workspace: req.team._id, lead: user._id },
+          { $set: { lead: null } },
+        );
+      }
       const notification = await Notification.create({
         user: user._id,
         type: "ROLE_CHANGED",
-        title: "Promoted to admin",
-        message: `${req.user.name} made you an admin of ${req.team.name}.`,
+        title: "Workspace role changed",
+        message: `${req.user.name} changed your role in ${req.team.name} to ${req.body.role}.`,
         entityId: req.team._id,
       });
       req.app
@@ -261,8 +310,24 @@ router.patch(
       return res
         .status(404)
         .json({ success: false, message: "Team member not found" });
+    if (target.user.toString() === req.team.owner.toString())
+      return res.status(400).json({
+        success: false,
+        message: "The team owner's role cannot be changed",
+      });
+    if (req.membership.role === "ADMIN" && target.role === "ADMIN")
+      return res.status(403).json({
+        success: false,
+        message: "Only the owner can change admin roles",
+      });
     target.role = req.body.role;
     await req.team.save();
+    if (target.role !== "TEAM_LEAD") {
+      await WorkspaceTeam.updateMany(
+        { workspace: req.team._id, lead: target.user },
+        { $set: { lead: null } },
+      );
+    }
     const notification = await Notification.create({
       user: target.user,
       type: "ROLE_CHANGED",
@@ -286,10 +351,22 @@ router.delete(
         success: false,
         message: "Only owners and admins can remove members",
       });
+    const target = req.team.members.find(
+      (member) => member.user.toString() === req.params.userId,
+    );
+    if (!target)
+      return res
+        .status(404)
+        .json({ success: false, message: "Team member not found" });
     if (req.params.userId === req.team.owner.toString())
       return res
         .status(400)
         .json({ success: false, message: "The team owner cannot be removed" });
+    if (req.membership.role === "ADMIN" && target.role === "ADMIN")
+      return res.status(403).json({
+        success: false,
+        message: "Admins cannot remove other admins",
+      });
     const before = req.team.members.length;
     req.team.members = req.team.members.filter(
       (member) => member.user.toString() !== req.params.userId,
@@ -299,6 +376,16 @@ router.delete(
         .status(404)
         .json({ success: false, message: "Team member not found" });
     await req.team.save();
+    await Promise.all([
+      WorkspaceTeam.updateMany(
+        { workspace: req.team._id },
+        { $pull: { members: req.params.userId } },
+      ),
+      WorkspaceTeam.updateMany(
+        { workspace: req.team._id, lead: req.params.userId },
+        { $set: { lead: null } },
+      ),
+    ]);
     res.status(204).send();
   }),
 );

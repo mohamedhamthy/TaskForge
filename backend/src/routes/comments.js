@@ -5,27 +5,48 @@ import Task from "../models/Task.js";
 import ActivityLog from "../models/ActivityLog.js";
 import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler, validate } from "../middleware/validate.js";
-import { loadProjectAccess } from "../middleware/membership.js";
+import {
+  loadProjectAccess,
+  requireTaskAccess,
+} from "../middleware/membership.js";
 
 const router = Router();
 router.use(requireAuth);
+const loadTask = asyncHandler(async (req, res, next) => {
+  const task = await Task.findById(req.params.taskId);
+  if (!task)
+    return res
+      .status(404)
+      .json({ success: false, message: "Task not found" });
+  req.task = task;
+  req.params.projectId = task.project.toString();
+  next();
+});
+
+const loadComment = asyncHandler(async (req, res, next) => {
+  const comment = await Comment.findById(req.params.commentId);
+  if (!comment)
+    return res
+      .status(404)
+      .json({ success: false, message: "Comment not found" });
+  const task = await Task.findById(comment.task);
+  if (!task)
+    return res.status(404).json({ success: false, message: "Task not found" });
+  req.comment = comment;
+  req.task = task;
+  req.params.projectId = task.project.toString();
+  next();
+});
+
 router.get(
   "/task/:taskId",
+  loadTask,
+  loadProjectAccess,
+  requireTaskAccess,
   asyncHandler(async (req, res) => {
-    const task = await Task.findById(req.params.taskId);
-    if (!task)
-      return res
-        .status(404)
-        .json({ success: false, message: "Task not found" });
-    req.params.projectId = task.project.toString();
-    await new Promise((resolve, reject) =>
-      loadProjectAccess(req, res, (error) =>
-        error ? reject(error) : resolve(),
-      ),
-    );
     res.json({
       success: true,
-      data: await Comment.find({ task: task._id })
+      data: await Comment.find({ task: req.task._id })
         .populate("user", "name avatar")
         .sort("createdAt"),
     });
@@ -33,17 +54,9 @@ router.get(
 );
 router.post(
   "/task/:taskId",
-  asyncHandler(async (req, res, next) => {
-    const task = await Task.findById(req.params.taskId);
-    if (!task)
-      return res
-        .status(404)
-        .json({ success: false, message: "Task not found" });
-    req.params.projectId = task.project.toString();
-    req.task = task;
-    next();
-  }),
+  loadTask,
   loadProjectAccess,
+  requireTaskAccess,
   validate(z.object({ content: z.string().trim().min(1).max(2000) })),
   asyncHandler(async (req, res) => {
     const comment = await Comment.create({
@@ -68,39 +81,36 @@ router.post(
 );
 router.patch(
   "/:commentId",
+  loadComment,
+  loadProjectAccess,
+  requireTaskAccess,
+  validate(z.object({ content: z.string().trim().min(1).max(2000) })),
   asyncHandler(async (req, res) => {
-    const comment = await Comment.findById(req.params.commentId);
-    if (!comment)
-      return res
-        .status(404)
-        .json({ success: false, message: "Comment not found" });
-    if (comment.user.toString() !== req.user._id.toString())
+    if (req.comment.user.toString() !== req.user._id.toString())
       return res.status(403).json({
         success: false,
         message: "You can only edit your own comments",
       });
-    comment.content = req.body.content;
-    await comment.save();
+    req.comment.content = req.body.content;
+    await req.comment.save();
     res.json({
       success: true,
-      data: await comment.populate("user", "name avatar"),
+      data: await req.comment.populate("user", "name avatar"),
     });
   }),
 );
 router.delete(
   "/:commentId",
+  loadComment,
+  loadProjectAccess,
+  requireTaskAccess,
   asyncHandler(async (req, res) => {
-    const comment = await Comment.findById(req.params.commentId);
-    if (!comment)
-      return res
-        .status(404)
-        .json({ success: false, message: "Comment not found" });
-    if (comment.user.toString() !== req.user._id.toString())
+    if (req.comment.user.toString() !== req.user._id.toString())
       return res.status(403).json({
         success: false,
         message: "You can only delete your own comments",
       });
-    await comment.deleteOne();
+    await req.comment.deleteOne();
     res.status(204).send();
   }),
 );
