@@ -10,17 +10,25 @@ import { loadTeamMembership } from "../middleware/membership.js";
 import { sendWorkspaceInvitation } from "../services/email.js";
 
 const router = Router({ mergeParams: true });
-const hashToken = (token) =>
-  createHash("sha256").update(token).digest("hex");
+const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 const inviteInput = z.object({
-  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
+  email: z
+    .string()
+    .trim()
+    .email()
+    .max(254)
+    .transform((email) => email.toLowerCase()),
   role: z.enum(["ADMIN", "TEAM_LEAD", "MEMBER"]).default("MEMBER"),
 });
 
-router.use(requireAuth, (req, res, next) => {
-  req.params.teamId = req.params.workspaceId;
-  next();
-}, loadTeamMembership);
+router.use(
+  requireAuth,
+  (req, res, next) => {
+    req.params.teamId = req.params.workspaceId;
+    next();
+  },
+  loadTeamMembership,
+);
 
 router.use((req, res, next) => {
   if (!["OWNER", "ADMIN"].includes(req.membership.role))
@@ -45,7 +53,9 @@ router.get(
     const invitations = await Invitation.find({
       workspace: req.team._id,
     })
-      .select("email role status invitedBy acceptedBy acceptedAt expiresAt createdAt")
+      .select(
+        "email role status invitedBy acceptedBy acceptedAt expiresAt createdAt",
+      )
       .populate("invitedBy acceptedBy", "name email")
       .sort("-createdAt");
     res.json({ success: true, data: invitations });
@@ -62,9 +72,9 @@ router.post(
         message: "Only the workspace owner can invite admins",
       });
 
-    const existingAccount = await User.findOne({ email: req.body.email }).select(
-      "_id",
-    );
+    const existingAccount = await User.findOne({
+      email: req.body.email,
+    }).select("_id");
     if (
       existingAccount &&
       req.team.members.some(
@@ -115,7 +125,9 @@ router.post(
       process.env.FRONTEND_URL ||
       process.env.CLIENT_ORIGIN?.split(",")[0] ||
       "http://127.0.0.1:5173"
-    ).trim().replace(/\/+$/, "");
+    )
+      .trim()
+      .replace(/\/+$/, "");
     const invitationUrl = `${origin}/?invite=${encodeURIComponent(token)}`;
     let delivery;
     try {

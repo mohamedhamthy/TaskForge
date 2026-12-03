@@ -10,7 +10,11 @@ export default function Toast({ type = "success", message, onDismiss }) {
       aria-live={isError ? "assertive" : "polite"}
     >
       <Icon
-        className={isError ? "mt-0.5 shrink-0 text-coral" : "mt-0.5 shrink-0 text-emerald-600"}
+        className={
+          isError
+            ? "mt-0.5 shrink-0 text-coral"
+            : "mt-0.5 shrink-0 text-emerald-600"
+        }
         size={18}
         aria-hidden="true"
       />

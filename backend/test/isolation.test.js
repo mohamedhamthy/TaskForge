@@ -82,8 +82,7 @@ async function startSmtpServer(port) {
 
 after(async () => {
   await stopServer();
-  if (smtpServer)
-    await new Promise((resolve) => smtpServer.close(resolve));
+  if (smtpServer) await new Promise((resolve) => smtpServer.close(resolve));
   await mongoose.connect(databaseUri, { serverSelectionTimeoutMS: 3000 });
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
@@ -174,8 +173,7 @@ test(
       });
       return {
         response,
-        payload:
-          response.status === 204 ? null : await response.json(),
+        payload: response.status === 204 ? null : await response.json(),
       };
     };
     const register = (name, email, headers) =>
@@ -212,7 +210,10 @@ test(
 
     const userARegistration = await register("User A", "USERA@example.com");
     assert.equal(userARegistration.response.status, 201);
-    assert.equal(userARegistration.payload.data.user.email, "usera@example.com");
+    assert.equal(
+      userARegistration.payload.data.user.email,
+      "usera@example.com",
+    );
     assert.equal(userARegistration.payload.data.user.role, undefined);
 
     const duplicateRegistration = await register("User A", "usera@example.com");
@@ -283,10 +284,7 @@ test(
       { method: "POST", token: invitationUserLogin.payload.data.token },
     );
     assert.equal(invitationAcceptance.response.status, 200);
-    assert.equal(
-      invitationAcceptance.payload.data.workspaceId,
-      teamA._id,
-    );
+    assert.equal(invitationAcceptance.payload.data.workspaceId, teamA._id);
 
     const selfInvite = await request(`/teams/${teamA._id}/members`, {
       method: "POST",
@@ -375,15 +373,25 @@ test(
       [`/tasks/project/${projectA._id}`, {}],
       [`/tasks/${taskA._id}`, {}],
       [`/comments/task/${taskA._id}`, {}],
-      [`/comments/${commentA._id}`, { method: "PATCH", body: { content: "Changed" } }],
+      [
+        `/comments/${commentA._id}`,
+        { method: "PATCH", body: { content: "Changed" } },
+      ],
       [`/comments/${commentA._id}`, { method: "DELETE" }],
-      [`/projects/${projectA._id}`, { method: "PATCH", body: { name: "Changed" } }],
+      [
+        `/projects/${projectA._id}`,
+        { method: "PATCH", body: { name: "Changed" } },
+      ],
       [`/projects/${projectA._id}`, { method: "DELETE" }],
       [`/tasks/${taskA._id}`, { method: "PATCH", body: { title: "Changed" } }],
       [`/tasks/${taskA._id}`, { method: "DELETE" }],
     ]) {
       const result = await request(path, { ...options, token: tokenB });
-      assert.equal(result.response.status, 403, `${options.method || "GET"} ${path}`);
+      assert.equal(
+        result.response.status,
+        403,
+        `${options.method || "GET"} ${path}`,
+      );
     }
 
     const unauthorizedProjectCreation = await request("/projects", {
@@ -399,13 +407,19 @@ test(
       body: { name: "Workspace B" },
     });
     assert.equal(teamBResponse.response.status, 201);
-    assert.equal(teamBResponse.payload.data.owner, userBLogin.payload.data.user.id);
+    assert.equal(
+      teamBResponse.payload.data.owner,
+      userBLogin.payload.data.user.id,
+    );
     assert.equal(teamBResponse.payload.data.members[0].role, "OWNER");
 
     const projectBResponse = await request("/projects", {
       method: "POST",
       token: tokenB,
-      body: { teamId: teamBResponse.payload.data._id, name: "Private Project B" },
+      body: {
+        teamId: teamBResponse.payload.data._id,
+        name: "Private Project B",
+      },
     });
     assert.equal(projectBResponse.response.status, 201);
     const projectB = projectBResponse.payload.data;
@@ -426,7 +440,10 @@ test(
     const projectToDeleteResponse = await request("/projects", {
       method: "POST",
       token: tokenB,
-      body: { teamId: teamBResponse.payload.data._id, name: "Disposable project" },
+      body: {
+        teamId: teamBResponse.payload.data._id,
+        name: "Disposable project",
+      },
     });
     assert.equal(projectToDeleteResponse.response.status, 201);
     const projectToDelete = projectToDeleteResponse.payload.data;
@@ -449,7 +466,8 @@ test(
       },
     );
     assert.equal(commentInDeletedProjectResponse.response.status, 201);
-    const commentInDeletedProject = commentInDeletedProjectResponse.payload.data;
+    const commentInDeletedProject =
+      commentInDeletedProjectResponse.payload.data;
     const deleteProjectResponse = await request(
       `/projects/${projectToDelete._id}`,
       { method: "DELETE", token: tokenB },
@@ -489,7 +507,11 @@ test(
       [`/tasks/${taskB._id}`, { method: "DELETE" }],
     ]) {
       const result = await request(path, { ...options, token: tokenA });
-      assert.equal(result.response.status, 403, `${options.method || "GET"} ${path}`);
+      assert.equal(
+        result.response.status,
+        403,
+        `${options.method || "GET"} ${path}`,
+      );
     }
 
     const updateTaskB = await request(`/tasks/${taskB._id}`, {
@@ -731,32 +753,27 @@ test(
       },
     );
     assert.equal(promoteBToLead.response.status, 200);
-    const nestedTeamResponse = await request(
-      `/workspaces/${teamA._id}/teams`,
-      {
-        method: "POST",
-        token: tokenA,
-        body: {
-          name: "Team C",
-          lead: userBLogin.payload.data.user.id,
-          members: [userCLogin.payload.data.user.id],
-        },
+    const nestedTeamResponse = await request(`/workspaces/${teamA._id}/teams`, {
+      method: "POST",
+      token: tokenA,
+      body: {
+        name: "Team C",
+        lead: userBLogin.payload.data.user.id,
+        members: [userCLogin.payload.data.user.id],
       },
-    );
+    });
     assert.equal(nestedTeamResponse.response.status, 201);
     const nestedTeam = nestedTeamResponse.payload.data;
-    const memberGroups = await request(
-      `/workspaces/${teamA._id}/teams`,
-      { token: tokenC },
-    );
+    const memberGroups = await request(`/workspaces/${teamA._id}/teams`, {
+      token: tokenC,
+    });
     assert.deepEqual(
       memberGroups.payload.data.map((group) => group._id),
       [nestedTeam._id],
     );
-    const teamLeadGroups = await request(
-      `/workspaces/${teamA._id}/teams`,
-      { token: tokenB },
-    );
+    const teamLeadGroups = await request(`/workspaces/${teamA._id}/teams`, {
+      token: tokenB,
+    });
     assert.deepEqual(
       teamLeadGroups.payload.data.map((group) => group._id),
       [nestedTeam._id],
@@ -832,41 +849,31 @@ test(
     } finally {
       memberSocket.disconnect();
     }
-    const otherTeamResponse = await request(
-      `/workspaces/${teamA._id}/teams`,
-      {
-        method: "POST",
-        token: tokenA,
-        body: {
-          name: "Team Without C",
-          lead: userBLogin.payload.data.user.id,
-          members: [],
-        },
+    const otherTeamResponse = await request(`/workspaces/${teamA._id}/teams`, {
+      method: "POST",
+      token: tokenA,
+      body: {
+        name: "Team Without C",
+        lead: userBLogin.payload.data.user.id,
+        members: [],
       },
-    );
+    });
     assert.equal(otherTeamResponse.response.status, 201);
-    const invalidTeamChange = await request(
-      `/tasks/${taskForMember._id}`,
-      {
-        method: "PATCH",
-        token: tokenA,
-        body: { team: otherTeamResponse.payload.data._id },
-      },
-    );
+    const invalidTeamChange = await request(`/tasks/${taskForMember._id}`, {
+      method: "PATCH",
+      token: tokenA,
+      body: { team: otherTeamResponse.payload.data._id },
+    });
     assert.equal(invalidTeamChange.response.status, 422);
-    const invalidAssigneeChange = await request(
-      `/tasks/${taskForMember._id}`,
-      {
-        method: "PATCH",
-        token: tokenA,
-        body: { assignee: userALogin.payload.data.user.id },
-      },
-    );
+    const invalidAssigneeChange = await request(`/tasks/${taskForMember._id}`, {
+      method: "PATCH",
+      token: tokenA,
+      body: { assignee: userALogin.payload.data.user.id },
+    });
     assert.equal(invalidAssigneeChange.response.status, 422);
-    const memberTaskList = await request(
-      `/tasks/project/${projectA._id}`,
-      { token: tokenC },
-    );
+    const memberTaskList = await request(`/tasks/project/${projectA._id}`, {
+      token: tokenC,
+    });
     assert.deepEqual(
       memberTaskList.payload.data.map((task) => task._id),
       [taskForMember._id],
@@ -876,10 +883,9 @@ test(
       { token: tokenC },
     );
     assert.equal(memberCannotReadUnassignedTask.response.status, 403);
-    const leadCannotReadUnassignedTask = await request(
-      `/tasks/${taskA._id}`,
-      { token: tokenB },
-    );
+    const leadCannotReadUnassignedTask = await request(`/tasks/${taskA._id}`, {
+      token: tokenB,
+    });
     assert.equal(leadCannotReadUnassignedTask.response.status, 403);
     const projectLeadAssignment = await request(
       `/projects/${projectA._id}/members`,
@@ -917,14 +923,11 @@ test(
       },
     );
     assert.equal(submitProjectLeadTaskForReview.response.status, 200);
-    const memberCannotEditTask = await request(
-      `/tasks/${taskForMember._id}`,
-      {
-        method: "PATCH",
-        token: tokenC,
-        body: { title: "Unauthorized edit" },
-      },
-    );
+    const memberCannotEditTask = await request(`/tasks/${taskForMember._id}`, {
+      method: "PATCH",
+      token: tokenC,
+      body: { title: "Unauthorized edit" },
+    });
     assert.equal(memberCannotEditTask.response.status, 403);
     const memberCanUpdateProgress = await request(
       `/tasks/${taskForMember._id}`,
@@ -971,10 +974,9 @@ test(
       },
     );
     assert.equal(demoteLead.response.status, 200);
-    const projectAfterDemotion = await request(
-      `/projects/${projectA._id}`,
-      { token: tokenA },
-    );
+    const projectAfterDemotion = await request(`/projects/${projectA._id}`, {
+      token: tokenA,
+    });
     assert.equal(projectAfterDemotion.response.status, 200);
     assert.equal(
       projectAfterDemotion.payload.data.teamLeads.some(
@@ -1038,7 +1040,10 @@ test(
       { token: tokenA },
     );
     assert.equal(projectLeadTaskAfterDeniedReviews.response.status, 200);
-    assert.equal(projectLeadTaskAfterDeniedReviews.payload.data.status, "REVIEW");
+    assert.equal(
+      projectLeadTaskAfterDeniedReviews.payload.data.status,
+      "REVIEW",
+    );
     assert.equal(
       projectLeadTaskAfterDeniedReviews.payload.data.reviewedBy,
       null,
@@ -1071,7 +1076,10 @@ test(
       `/projects/${projectA._id}`,
       { token: tokenB },
     );
-    assert.equal(removedMemberCannotAccessWorkspaceProject.response.status, 403);
+    assert.equal(
+      removedMemberCannotAccessWorkspaceProject.response.status,
+      403,
+    );
 
     const weakAdminCreatedPassword = await request(
       `/teams/${teamA._id}/members`,
@@ -1086,18 +1094,15 @@ test(
       },
     );
     assert.equal(weakAdminCreatedPassword.response.status, 422);
-    const adminCreatedAccount = await request(
-      `/teams/${teamA._id}/members`,
-      {
-        method: "POST",
-        token: tokenA,
-        body: {
-          name: "Temporary Account",
-          email: "temporary-account@example.com",
-          password: "TempPassword9!",
-        },
+    const adminCreatedAccount = await request(`/teams/${teamA._id}/members`, {
+      method: "POST",
+      token: tokenA,
+      body: {
+        name: "Temporary Account",
+        email: "temporary-account@example.com",
+        password: "TempPassword9!",
       },
-    );
+    });
     assert.equal(adminCreatedAccount.response.status, 201);
     const temporaryLogin = await login(
       "temporary-account@example.com",
@@ -1117,17 +1122,14 @@ test(
       temporaryLogin.payload.data.token,
     );
     await assert.rejects(forcedPasswordChangeSocket);
-    const temporaryWeakPasswordChange = await request(
-      "/auth/change-password",
-      {
-        method: "POST",
-        token: temporaryLogin.payload.data.token,
-        body: {
-          currentPassword: "TempPassword9!",
-          newPassword: "weakpassword",
-        },
+    const temporaryWeakPasswordChange = await request("/auth/change-password", {
+      method: "POST",
+      token: temporaryLogin.payload.data.token,
+      body: {
+        currentPassword: "TempPassword9!",
+        newPassword: "weakpassword",
       },
-    );
+    });
     assert.equal(temporaryWeakPasswordChange.response.status, 422);
     const temporaryPasswordChange = await request("/auth/change-password", {
       method: "POST",
@@ -1170,7 +1172,10 @@ test(
       token: tokenA,
     });
     assert.equal(revokedAfterPasswordChange.response.status, 401);
-    const validNewPassword = await login("usera@example.com", "AnotherStrongPassword2!");
+    const validNewPassword = await login(
+      "usera@example.com",
+      "AnotherStrongPassword2!",
+    );
     assert.equal(validNewPassword.response.status, 200);
 
     const expiredToken = jwt.sign(

@@ -13,10 +13,14 @@ const teamInput = z.object({
 });
 const idList = z.array(z.string().regex(/^[a-f\d]{24}$/i)).default([]);
 
-router.use(requireAuth, (req, res, next) => {
-  req.params.teamId = req.params.workspaceId;
-  next();
-}, loadTeamMembership);
+router.use(
+  requireAuth,
+  (req, res, next) => {
+    req.params.teamId = req.params.workspaceId;
+    next();
+  },
+  loadTeamMembership,
+);
 
 const loadWorkspaceTeam = asyncHandler(async (req, res, next) => {
   const team = await WorkspaceTeam.findOne({
@@ -41,10 +45,7 @@ async function validateTeamUsers(req, { lead, members }) {
   const users = [...new Set([lead, ...members].filter(Boolean))];
   if (!users.length) return;
   const workspaceUsers = new Map(
-    req.team.members.map((member) => [
-      member.user.toString(),
-      member.role,
-    ]),
+    req.team.members.map((member) => [member.user.toString(), member.role]),
   );
   for (const userId of users) {
     if (!workspaceUsers.has(userId))
@@ -60,8 +61,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const filter = { workspace: req.team._id };
     if (req.membership.role === "TEAM_LEAD") filter.lead = req.user._id;
-    else if (req.membership.role === "MEMBER")
-      filter.members = req.user._id;
+    else if (req.membership.role === "MEMBER") filter.members = req.user._id;
     const teams = await WorkspaceTeam.find(filter)
       .populate("lead members", "name email avatar")
       .sort("name");
@@ -73,7 +73,11 @@ router.post(
   "/",
   validate(
     teamInput.extend({
-      lead: z.string().regex(/^[a-f\d]{24}$/i).nullable().optional(),
+      lead: z
+        .string()
+        .regex(/^[a-f\d]{24}$/i)
+        .nullable()
+        .optional(),
       members: idList,
     }),
   ),
@@ -88,10 +92,10 @@ router.post(
       members: req.body.members,
     });
     if (validationError)
-      return res
-        .status(422)
-        .json({ success: false, message: validationError });
-    const members = [...new Set([...req.body.members, req.body.lead].filter(Boolean))];
+      return res.status(422).json({ success: false, message: validationError });
+    const members = [
+      ...new Set([...req.body.members, req.body.lead].filter(Boolean)),
+    ];
     const team = await WorkspaceTeam.create({
       workspace: req.team._id,
       name: req.body.name,
@@ -122,7 +126,10 @@ router.get(
       });
     res.json({
       success: true,
-      data: await req.workspaceTeam.populate("lead members", "name email avatar"),
+      data: await req.workspaceTeam.populate(
+        "lead members",
+        "name email avatar",
+      ),
     });
   }),
 );
@@ -136,13 +143,17 @@ router.patch(
     if (!isWorkspaceAdmin(req) && !isAssignedLead)
       return res.status(403).json({
         success: false,
-        message: "Only workspace admins or the assigned team lead can update this team",
+        message:
+          "Only workspace admins or the assigned team lead can update this team",
       });
     Object.assign(req.workspaceTeam, req.body);
     await req.workspaceTeam.save();
     res.json({
       success: true,
-      data: await req.workspaceTeam.populate("lead members", "name email avatar"),
+      data: await req.workspaceTeam.populate(
+        "lead members",
+        "name email avatar",
+      ),
     });
   }),
 );
@@ -162,9 +173,7 @@ router.patch(
       members: req.workspaceTeam.members.map((member) => member.toString()),
     });
     if (validationError)
-      return res
-        .status(422)
-        .json({ success: false, message: validationError });
+      return res.status(422).json({ success: false, message: validationError });
     req.workspaceTeam.lead = req.body.userId;
     if (
       !req.workspaceTeam.members.some(
@@ -175,7 +184,10 @@ router.patch(
     await req.workspaceTeam.save();
     res.json({
       success: true,
-      data: await req.workspaceTeam.populate("lead members", "name email avatar"),
+      data: await req.workspaceTeam.populate(
+        "lead members",
+        "name email avatar",
+      ),
     });
   }),
 );
@@ -189,16 +201,15 @@ router.post(
     if (!isWorkspaceAdmin(req) && !isAssignedLead)
       return res.status(403).json({
         success: false,
-        message: "Only workspace admins or the assigned team lead can add members",
+        message:
+          "Only workspace admins or the assigned team lead can add members",
       });
     const validationError = await validateTeamUsers(req, {
       lead: null,
       members: [req.body.userId],
     });
     if (validationError)
-      return res
-        .status(422)
-        .json({ success: false, message: validationError });
+      return res.status(422).json({ success: false, message: validationError });
     if (
       req.workspaceTeam.members.some(
         (member) => member.toString() === req.body.userId,
@@ -211,7 +222,10 @@ router.post(
     await req.workspaceTeam.save();
     res.status(201).json({
       success: true,
-      data: await req.workspaceTeam.populate("lead members", "name email avatar"),
+      data: await req.workspaceTeam.populate(
+        "lead members",
+        "name email avatar",
+      ),
     });
   }),
 );
@@ -224,7 +238,8 @@ router.delete(
     if (!isWorkspaceAdmin(req) && !isAssignedLead)
       return res.status(403).json({
         success: false,
-        message: "Only workspace admins or the assigned team lead can remove members",
+        message:
+          "Only workspace admins or the assigned team lead can remove members",
       });
     if (req.workspaceTeam.lead?.toString() === req.params.userId)
       return res.status(400).json({

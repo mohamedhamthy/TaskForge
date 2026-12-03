@@ -1,4 +1,11 @@
-import { AlertTriangle, Check, Clock3, Layers, ListTodo, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  Clock3,
+  Layers,
+  ListTodo,
+  Users,
+} from "lucide-react";
 import StatCard from "../ui/StatCard";
 
 export default function SummaryCards({

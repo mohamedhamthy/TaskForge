@@ -8,14 +8,17 @@ async function signIn(page, email = ownerEmail) {
   await page.getByLabel("Email").fill(email);
   await page.getByPlaceholder("Your password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: /Good morning/ })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /Good morning/ }),
+  ).toBeVisible();
 }
 
 async function createProject(page, name) {
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("menuitem", { name: "Create project" }).click();
   await page.getByLabel("Project name").fill(name);
-  await page.locator("form.modal-form")
+  await page
+    .locator("form.modal-form")
     .getByRole("button", { name: "Create project", exact: true })
     .click();
   await expect(page.getByRole("button", { name })).toBeVisible();
@@ -26,7 +29,9 @@ test("creates a workspace and navigates to it", async ({ page }) => {
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("menuitem", { name: "Create workspace" }).click();
   await page.getByLabel("Workspace name").fill("Browser Created Workspace");
-  await page.getByRole("button", { name: "Create workspace", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Create workspace", exact: true })
+    .click();
   await expect(
     page.getByRole("button", { name: /Browser Created Workspace/ }),
   ).toBeVisible();
@@ -53,15 +58,21 @@ test("manages workspace teams and creates a project and task", async ({
   await page.getByRole("button", { name: projectName, exact: true }).click();
   await page.getByRole("button", { name: "New task" }).click();
   await page.getByLabel("Task title").fill("Browser-created task");
-  await page.locator("form.modal-form")
+  await page
+    .locator("form.modal-form")
     .getByLabel("Project")
     .selectOption({ label: projectName });
-  await page.locator("form.modal-form")
+  await page
+    .locator("form.modal-form")
     .getByLabel("Assignee")
     .selectOption({ label: "TaskForge Member (MEMBER)" });
   await page.getByRole("button", { name: "Assign task" }).click();
-  await expect(page.getByRole("heading", { name: "Browser-created task" })).toBeVisible();
-  await page.getByLabel("Move Browser-created task to another column").selectOption("progress");
+  await expect(
+    page.getByRole("heading", { name: "Browser-created task" }),
+  ).toBeVisible();
+  await page
+    .getByLabel("Move Browser-created task to another column")
+    .selectOption("progress");
 });
 
 test("edits and deletes projects and tasks with confirmation", async ({
@@ -80,7 +91,8 @@ test("edits and deletes projects and tasks with confirmation", async ({
 
   await page.getByRole("button", { name: "New task" }).click();
   await page.getByLabel("Task title").fill("Editable browser task");
-  await page.locator("form.modal-form")
+  await page
+    .locator("form.modal-form")
     .getByLabel("Project")
     .selectOption({ label: "Edited browser project" });
   await page.getByRole("button", { name: "Assign task" }).click();
@@ -140,24 +152,33 @@ test("supports board/list navigation, search, task status, and calendar periods"
   page,
 }) => {
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Board view" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(
+    page.getByRole("button", { name: "Board view" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "List view" }).click();
   await expect(page.getByText("Task", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Board view" }).click();
 
   await page.getByLabel("Search tasks").fill("Seeded review task");
-  await expect(page.getByRole("heading", { name: "Seeded review task" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Seeded review task" }),
+  ).toBeVisible();
   await page.getByLabel("Search tasks").fill("");
   await page.getByRole("button", { name: "Calendar" }).click();
   await page.getByRole("button", { name: "Agenda", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Current month agenda task/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Next month agenda task/ })).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: /Current month agenda task/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Next month agenda task/ }),
+  ).toBeHidden();
   await page.getByRole("button", { name: "Next period" }).click();
-  await expect(page.getByRole("button", { name: /Next month agenda task/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Current month agenda task/ })).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: /Next month agenda task/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Current month agenda task/ }),
+  ).toBeHidden();
   await page.getByRole("button", { name: "Week", exact: true }).click();
   const weekLabel = page
     .locator('section[aria-label="Task calendar"]')
@@ -192,9 +213,13 @@ test("shows review actions to workspace owners and synchronizes comments", async
   await memberPage.getByRole("button", { name: "Delete your comment" }).click();
   await expect(page.getByText("Realtime browser comment")).toBeHidden();
 
-  await page.getByLabel("Review feedback").fill("Please clarify the acceptance criteria.");
+  await page
+    .getByLabel("Review feedback")
+    .fill("Please clarify the acceptance criteria.");
   await page.getByRole("button", { name: "Request changes" }).click();
-  await expect(page.getByRole("button", { name: "Request changes" })).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Request changes" }),
+  ).toBeHidden();
   await memberPage.getByRole("button", { name: "Close task details" }).click();
   await memberPage
     .getByLabel("Move Seeded review task to another column")
@@ -249,9 +274,9 @@ test("rejects cross-project requests from non-members", async ({ request }) => {
 test("keeps member controls within their workspace role", async ({ page }) => {
   await signIn(page, "member@taskforge.test");
   await page.getByRole("button", { name: "E2E Product Project" }).click();
-  await expect(
-    page.getByRole("button", { name: "Edit project" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit project" })).toHaveCount(
+    0,
+  );
   await expect(
     page.getByRole("button", { name: "Delete project" }),
   ).toHaveCount(0);
@@ -270,6 +295,10 @@ test("opens profile and account settings", async ({ page }) => {
   await page.getByRole("button", { name: "Open user menu" }).click();
   await page.getByRole("menuitem", { name: "Profile" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
-  await expect(page.getByText("TaskForge Owner", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Change password" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("TaskForge Owner", { exact: true }),
+  ).toBeVisible();
 });

@@ -157,29 +157,56 @@ export default function WorkspaceTeamsModal({
             <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-coral">
               WORKSPACE MANAGEMENT
             </p>
-            <h2 id="workspace-teams-title" className="font-display text-xl font-semibold">
+            <h2
+              id="workspace-teams-title"
+              className="font-display text-xl font-semibold"
+            >
               Teams and team leads
             </h2>
           </div>
-          <button type="button" className="text-muted" aria-label="Close teams" onClick={onClose}>
+          <button
+            type="button"
+            className="text-muted"
+            aria-label="Close teams"
+            onClick={onClose}
+          >
             <X size={17} />
           </button>
         </header>
 
         {isWorkspaceAdmin && (
-          <form className="mt-5 grid gap-3 rounded-lg border border-line bg-canvas p-4" onSubmit={createTeam}>
-            <h3 className="font-display text-sm font-semibold">Create a team</h3>
+          <form
+            className="mt-5 grid gap-3 rounded-lg border border-line bg-canvas p-4"
+            onSubmit={createTeam}
+          >
+            <h3 className="font-display text-sm font-semibold">
+              Create a team
+            </h3>
             <label className="grid gap-1 text-xs text-muted">
               Team name
-              <input required minLength="2" maxLength="100" value={name} onChange={(event) => setName(event.target.value)} />
+              <input
+                required
+                minLength="2"
+                maxLength="100"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
             </label>
             <label className="grid gap-1 text-xs text-muted">
               Description
-              <textarea maxLength="500" rows="2" value={description} onChange={(event) => setDescription(event.target.value)} />
+              <textarea
+                maxLength="500"
+                rows="2"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+              />
             </label>
             <label className="grid gap-1 text-xs text-muted">
               Team lead
-              <select value={lead} onChange={(event) => setLead(event.target.value)}>
+              <select
+                value={lead}
+                onChange={(event) => setLead(event.target.value)}
+              >
                 <option value="">Assign later</option>
                 {availableLeads.map((member) => (
                   <option key={userId(member.user)} value={userId(member.user)}>
@@ -188,20 +215,31 @@ export default function WorkspaceTeamsModal({
                 ))}
               </select>
             </label>
-            <button type="submit" className="action-button w-fit bg-navy text-white" disabled={saving}>
+            <button
+              type="submit"
+              className="action-button w-fit bg-navy text-white"
+              disabled={saving}
+            >
               {saving ? "Saving..." : "Create team"}
             </button>
           </form>
         )}
 
-        {error && <p className="mt-3 text-sm text-rose-700" role="alert">{error}</p>}
+        {error && (
+          <p className="mt-3 text-sm text-rose-700" role="alert">
+            {error}
+          </p>
+        )}
         {loading ? (
-          <p className="mt-5 text-sm text-muted" role="status">Loading teams...</p>
+          <p className="mt-5 text-sm text-muted" role="status">
+            Loading teams...
+          </p>
         ) : teams.length ? (
           <div className="mt-5 grid gap-3">
             {teams.map((team) => {
               const teamLeadId = userId(team.lead);
-              const canManageTeam = isWorkspaceAdmin || teamLeadId === currentUserId;
+              const canManageTeam =
+                isWorkspaceAdmin || teamLeadId === currentUserId;
               const teamMemberIds = new Set((team.members || []).map(userId));
               const teamTasks = tasks.filter(
                 (task) => String(task.teamId) === team._id,
@@ -213,13 +251,23 @@ export default function WorkspaceTeamsModal({
                 (member) => !teamMemberIds.has(userId(member.user)),
               );
               return (
-                <article className="rounded-lg border border-line p-4" key={team._id}>
+                <article
+                  className="rounded-lg border border-line p-4"
+                  key={team._id}
+                >
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h3 className="font-display text-base font-semibold">{team.name}</h3>
-                      {team.description && <p className="mt-1 text-sm text-muted">{team.description}</p>}
+                      <h3 className="font-display text-base font-semibold">
+                        {team.name}
+                      </h3>
+                      {team.description && (
+                        <p className="mt-1 text-sm text-muted">
+                          {team.description}
+                        </p>
+                      )}
                       <p className="mt-2 text-xs text-muted">
-                        {completedTasks} of {teamTasks.length} visible tasks completed
+                        {completedTasks} of {teamTasks.length} visible tasks
+                        completed
                       </p>
                     </div>
                     {isWorkspaceAdmin && (
@@ -241,13 +289,19 @@ export default function WorkspaceTeamsModal({
                         value={teamLeadId}
                         disabled={saving}
                         onChange={(event) => {
-                          if (event.target.value) updateLead(team._id, event.target.value);
+                          if (event.target.value)
+                            updateLead(team._id, event.target.value);
                         }}
                       >
                         <option value="">No lead assigned</option>
                         {availableLeads.map((member) => (
-                          <option key={userId(member.user)} value={userId(member.user)}>
-                            {member.user?.name || member.user?.email || "Team lead"}
+                          <option
+                            key={userId(member.user)}
+                            value={userId(member.user)}
+                          >
+                            {member.user?.name ||
+                              member.user?.email ||
+                              "Team lead"}
                           </option>
                         ))}
                       </select>
@@ -263,8 +317,14 @@ export default function WorkspaceTeamsModal({
                       {(team.members || []).map((member) => {
                         const id = userId(member);
                         return (
-                          <li className="flex items-center justify-between gap-2 py-2 text-sm" key={id}>
-                            <span>{member.name || member.email || "Team member"}{id === teamLeadId ? " · Lead" : ""}</span>
+                          <li
+                            className="flex items-center justify-between gap-2 py-2 text-sm"
+                            key={id}
+                          >
+                            <span>
+                              {member.name || member.email || "Team member"}
+                              {id === teamLeadId ? " · Lead" : ""}
+                            </span>
                             {canManageTeam && id !== teamLeadId && (
                               <button
                                 type="button"
@@ -294,8 +354,13 @@ export default function WorkspaceTeamsModal({
                         >
                           <option value="">Add workspace member</option>
                           {availableMembers.map((member) => (
-                            <option key={userId(member.user)} value={userId(member.user)}>
-                              {member.user?.name || member.user?.email || "Team member"}
+                            <option
+                              key={userId(member.user)}
+                              value={userId(member.user)}
+                            >
+                              {member.user?.name ||
+                                member.user?.email ||
+                                "Team member"}
                             </option>
                           ))}
                         </select>
@@ -315,7 +380,9 @@ export default function WorkspaceTeamsModal({
             })}
           </div>
         ) : (
-          <p className="mt-5 text-sm text-muted">No teams have been created for this workspace.</p>
+          <p className="mt-5 text-sm text-muted">
+            No teams have been created for this workspace.
+          </p>
         )}
       </section>
     </div>

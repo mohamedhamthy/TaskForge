@@ -1,8 +1,4 @@
-import {
-  Plus,
-  Settings2,
-  Sparkles,
-} from "lucide-react";
+import { Plus, Settings2, Sparkles } from "lucide-react";
 import { dynamicStyles } from "../tailwindStyles.js";
 import WorkspaceSwitcher from "./WorkspaceSwitcher";
 
@@ -46,64 +42,68 @@ export default function Sidebar({
           onClick={onCloseMobile}
         />
       )}
-      <aside className={`z-30 flex w-[246px] shrink-0 flex-col border-r border-line bg-paper px-4 py-6 transition-transform max-[1050px]:w-[210px] max-[760px]:fixed max-[760px]:inset-y-0 max-[760px]:left-0 max-[760px]:w-[260px] max-[760px]:max-w-[85vw] max-[760px]:overflow-y-auto max-[760px]:shadow-[var(--shadow)] ${mobileNavOpen ? "max-[760px]:translate-x-0" : "max-[760px]:-translate-x-full"}`}>
-      <div className="mb-7 flex items-center gap-2.5 px-2 font-display text-xl font-bold tracking-tight text-ink">
-        <span className="grid h-7 w-7 place-items-center rounded-lg bg-coral text-white">
-          <Sparkles size={16} />
-        </span>
-        <span>taskforge</span>
-      </div>
-      <WorkspaceSwitcher
-        teams={teams}
-        activeTeam={activeTeam}
-        canCreateWorkspace={canCreateWorkspace}
-        canManageWorkspace={canManageWorkspace}
-        createWorkspaceOpen={createWorkspaceOpen}
-        onSelect={onSelectWorkspace}
-        onCreated={onWorkspaceCreated}
-        onUpdated={onWorkspaceUpdated}
-        onOpenCreateWorkspace={onOpenCreateWorkspace}
-        onCloseCreateWorkspace={onCloseCreateWorkspace}
-      />
-      <nav aria-label="Primary navigation">
-        <span className="flex items-center justify-between px-3 pb-2 text-xs font-bold uppercase tracking-wider text-muted">
-          Workspace
-        </span>
-        {visibleNavItems.map(({ label, icon: Icon, count }) => (
-          <button
-            className={`${navigationClass} ${activeNav === label ? "bg-coral/10 font-semibold text-ink" : ""}`}
-            key={label}
-            aria-current={activeNav === label ? "page" : undefined}
-            onClick={() => {
-              onChangeNav(label);
-              onCloseMobile();
-            }}
-          >
-            <Icon size={17} />
-            <span>{label}</span>
-            {count && (
-              <em>
-                {label === "My tasks"
-                  ? tasks.filter((task) => task.isMine).length
-                  : count}
-              </em>
-            )}
-          </button>
-        ))}
-        <span className="mt-6 flex items-center justify-between px-3 pb-2 text-xs font-bold uppercase tracking-wider text-muted">
-          Projects{" "}
-          {canManageProjects && (
+      <aside
+        className={`z-30 flex w-[246px] shrink-0 flex-col border-r border-line bg-paper px-4 py-6 transition-transform max-[1050px]:w-[210px] max-[760px]:fixed max-[760px]:inset-y-0 max-[760px]:left-0 max-[760px]:w-[260px] max-[760px]:max-w-[85vw] max-[760px]:overflow-y-auto max-[760px]:shadow-[var(--shadow)] ${mobileNavOpen ? "max-[760px]:translate-x-0" : "max-[760px]:-translate-x-full"}`}
+      >
+        <div className="mb-7 flex items-center gap-2.5 px-2 font-display text-xl font-bold tracking-tight text-ink">
+          <span className="grid h-7 w-7 place-items-center rounded-lg bg-coral text-white">
+            <Sparkles size={16} />
+          </span>
+          <span>taskforge</span>
+        </div>
+        <WorkspaceSwitcher
+          teams={teams}
+          activeTeam={activeTeam}
+          canCreateWorkspace={canCreateWorkspace}
+          canManageWorkspace={canManageWorkspace}
+          createWorkspaceOpen={createWorkspaceOpen}
+          onSelect={onSelectWorkspace}
+          onCreated={onWorkspaceCreated}
+          onUpdated={onWorkspaceUpdated}
+          onOpenCreateWorkspace={onOpenCreateWorkspace}
+          onCloseCreateWorkspace={onCloseCreateWorkspace}
+        />
+        <nav aria-label="Primary navigation">
+          <span className="flex items-center justify-between px-3 pb-2 text-xs font-bold uppercase tracking-wider text-muted">
+            Workspace
+          </span>
+          {visibleNavItems.map(({ label, icon: Icon, count }) => (
             <button
-              className="relative grid place-items-center border-0 [background:transparent] [color:#9b999b] [width:auto] [padding:0]"
-              aria-label="Create project"
-              onClick={onCreateProject}
+              className={`${navigationClass} ${activeNav === label ? "bg-coral/10 font-semibold text-ink" : ""}`}
+              key={label}
+              aria-current={activeNav === label ? "page" : undefined}
+              onClick={() => {
+                onChangeNav(label);
+                onCloseMobile();
+              }}
             >
-              <Plus size={14} />
+              <Icon size={17} />
+              <span>{label}</span>
+              {count && (
+                <em>
+                  {label === "My tasks"
+                    ? tasks.filter((task) => task.isMine).length
+                    : count}
+                </em>
+              )}
             </button>
-          )}
-        </span>
-        {(projects.length ? projects : [{ name: "No projects yet", status: "EMPTY" }])
-          .map((project, index) => (
+          ))}
+          <span className="mt-6 flex items-center justify-between px-3 pb-2 text-xs font-bold uppercase tracking-wider text-muted">
+            Projects{" "}
+            {canManageProjects && (
+              <button
+                className="relative grid place-items-center border-0 [background:transparent] [color:#9b999b] [width:auto] [padding:0]"
+                aria-label="Create project"
+                onClick={onCreateProject}
+              >
+                <Plus size={14} />
+              </button>
+            )}
+          </span>
+          {(projects.length
+            ? projects
+            : [{ name: "No projects yet", status: "EMPTY" }]
+          ).map((project, index) => (
             <button
               type="button"
               className={
@@ -113,7 +113,9 @@ export default function Sidebar({
               }
               key={project._id || project.name}
               disabled={!project._id}
-              aria-current={activeProjectId === project._id ? "page" : undefined}
+              aria-current={
+                activeProjectId === project._id ? "page" : undefined
+              }
               onClick={() => project._id && onSelectProject(project._id)}
             >
               <span
@@ -122,22 +124,24 @@ export default function Sidebar({
               <span>{project.name}</span>
             </button>
           ))}
-      </nav>
-      <div className="mt-auto">
-        <button
-          className={
-            settingsOpen ? `${navigationClass} bg-coral/10 font-semibold text-ink` : navigationClass
-          }
-          aria-current={settingsOpen ? "page" : undefined}
-          onClick={() => {
-            onOpenSettings();
-            onCloseMobile();
-          }}
-        >
-          <Settings2 size={17} />
-          <span>Settings</span>
-        </button>
-      </div>
+        </nav>
+        <div className="mt-auto">
+          <button
+            className={
+              settingsOpen
+                ? `${navigationClass} bg-coral/10 font-semibold text-ink`
+                : navigationClass
+            }
+            aria-current={settingsOpen ? "page" : undefined}
+            onClick={() => {
+              onOpenSettings();
+              onCloseMobile();
+            }}
+          >
+            <Settings2 size={17} />
+            <span>Settings</span>
+          </button>
+        </div>
       </aside>
     </>
   );

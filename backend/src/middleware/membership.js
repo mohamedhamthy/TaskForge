@@ -4,9 +4,7 @@ import WorkspaceTeam from "../models/WorkspaceTeam.js";
 import Task from "../models/Task.js";
 
 export const loadTeamMembership = async (req, res, next) => {
-  const team = await Team.findById(
-    req.params.teamId || req.params.workspaceId,
-  );
+  const team = await Team.findById(req.params.teamId || req.params.workspaceId);
   if (!team)
     return res.status(404).json({ success: false, message: "Team not found" });
   const membership = team.members.find(
@@ -41,7 +39,13 @@ export const loadProjectAccess = async (req, res, next) => {
   next();
 };
 
-export const canAccessTask = async ({ task, project, team, membership, user }) => {
+export const canAccessTask = async ({
+  task,
+  project,
+  team,
+  membership,
+  user,
+}) => {
   if (["OWNER", "ADMIN"].includes(membership.role)) return true;
   const userId = user._id.toString();
   if (task.assignee?.toString() === userId) return true;
@@ -50,11 +54,11 @@ export const canAccessTask = async ({ task, project, team, membership, user }) =
     return true;
   return Boolean(
     task.team &&
-      (await WorkspaceTeam.exists({
-        _id: task.team,
-        workspace: team._id,
-        lead: user._id,
-      })),
+    (await WorkspaceTeam.exists({
+      _id: task.team,
+      workspace: team._id,
+      lead: user._id,
+    })),
   );
 };
 
@@ -72,7 +76,10 @@ export const canAccessProject = async ({
   if (membership.role === "TEAM_LEAD") {
     if (project.teamLeads.some((member) => member.toString() === userId))
       return true;
-    if (task && (await canAccessTask({ task, project, team, membership, user })))
+    if (
+      task &&
+      (await canAccessTask({ task, project, team, membership, user }))
+    )
       return true;
     const ledTeamIds = await WorkspaceTeam.find({
       workspace: team._id,
@@ -111,7 +118,12 @@ export const requireProjectAccess = async (req, res, next) => {
   });
 };
 
-export const projectTaskFilter = async ({ project, team, membership, user }) => {
+export const projectTaskFilter = async ({
+  project,
+  team,
+  membership,
+  user,
+}) => {
   const filter = { project: project._id };
   if (membership.role === "MEMBER") {
     filter.assignee = user._id;

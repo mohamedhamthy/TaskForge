@@ -1,4 +1,7 @@
-const configuredApiUrl = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, "");
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim().replace(
+  /\/+$/,
+  "",
+);
 const normalizedApiUrl = configuredApiUrl
   ? /(?:^|\/)api$/i.test(configuredApiUrl)
     ? configuredApiUrl
@@ -6,8 +9,7 @@ const normalizedApiUrl = configuredApiUrl
   : "";
 
 export const API_URL =
-  normalizedApiUrl ||
-  (import.meta.env.DEV ? "http://127.0.0.1:5000/api" : "");
+  normalizedApiUrl || (import.meta.env.DEV ? "http://127.0.0.1:5000/api" : "");
 
 if (!API_URL) {
   throw new Error("VITE_API_URL must be set to the deployed API URL");
@@ -96,8 +98,7 @@ export const api = {
     request(`/invitations/${encodeURIComponent(token)}/accept`, {
       method: "POST",
     }),
-  workspaceTeams: (workspaceId) =>
-    request(`/workspaces/${workspaceId}/teams`),
+  workspaceTeams: (workspaceId) => request(`/workspaces/${workspaceId}/teams`),
   createWorkspaceTeam: (workspaceId, data) =>
     request(`/workspaces/${workspaceId}/teams`, {
       method: "POST",
@@ -161,13 +162,9 @@ export const api = {
       body: JSON.stringify({ email, role }),
     }),
   tasks: (projectId, params = "") =>
-    request(
-      `/tasks/project/${projectId}${params ? `?${params}` : ""}`,
-    ),
+    request(`/tasks/project/${projectId}${params ? `?${params}` : ""}`),
   workspaceTasks: (workspaceId, page = 1, limit = 100) =>
-    request(
-      `/tasks/workspace/${workspaceId}?page=${page}&limit=${limit}`,
-    ),
+    request(`/tasks/workspace/${workspaceId}?page=${page}&limit=${limit}`),
   createTask: (projectId, data) =>
     request(`/tasks/project/${projectId}`, {
       method: "POST",
@@ -196,8 +193,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ feedback }),
     }),
-  deleteTask: (taskId) =>
-    request(`/tasks/${taskId}`, { method: "DELETE" }),
+  deleteTask: (taskId) => request(`/tasks/${taskId}`, { method: "DELETE" }),
   comments: (taskId) => request(`/comments/task/${taskId}`),
   addComment: (taskId, content) =>
     request(`/comments/task/${taskId}`, {

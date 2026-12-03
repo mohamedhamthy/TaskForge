@@ -179,7 +179,8 @@ export default function AuthScreen({ invitationToken = "" }) {
         </div>
         <div className="relative z-[1] flex items-center justify-between gap-4 text-xs text-white/70">
           <span className="max-[720px]:hidden">
-            Realtime workspace for teams that build with intention <span>✦</span>
+            Realtime workspace for teams that build with intention{" "}
+            <span>✦</span>
           </span>
           <a
             href="https://hamthy.dev"
@@ -202,16 +203,23 @@ export default function AuthScreen({ invitationToken = "" }) {
           <p className="text-xs font-bold tracking-[0.15em] text-coral">
             {isRegistering ? "GET STARTED" : "TEAM WORKSPACE"}
           </p>
-          <h2>{isRegistering ? "Create your account." : "Pick up where you left off."}</h2>
+          <h2>
+            {isRegistering
+              ? "Create your account."
+              : "Pick up where you left off."}
+          </h2>
           <p className="mb-7 mt-2 text-sm text-muted">
             {invitation
               ? `Accept your invitation to ${invitation.workspaceName} as ${invitation.role.replace("_", " ")}.`
               : isRegistering
-              ? "Join your team on taskforge."
-              : "Sign in to your taskforge workspace."}
+                ? "Join your team on taskforge."
+                : "Sign in to your taskforge workspace."}
           </p>
           {invitationError && (
-            <p className="mb-4 rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">
+            <p
+              className="mb-4 rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-800"
+              role="alert"
+            >
               {invitationError}
             </p>
           )}
@@ -229,7 +237,9 @@ export default function AuthScreen({ invitationToken = "" }) {
                     maxLength="80"
                     autoComplete="name"
                     value={form.name}
-                    onChange={(event) => updateField("name", event.target.value)}
+                    onChange={(event) =>
+                      updateField("name", event.target.value)
+                    }
                     placeholder="Your full name"
                     aria-invalid={Boolean(formErrors.name)}
                   />
@@ -261,10 +271,16 @@ export default function AuthScreen({ invitationToken = "" }) {
                 <input
                   required
                   type={showPassword ? "text" : "password"}
-                  autoComplete={isRegistering ? "new-password" : "current-password"}
+                  autoComplete={
+                    isRegistering ? "new-password" : "current-password"
+                  }
                   value={form.password}
-                  onChange={(event) => updateField("password", event.target.value)}
-                  placeholder={isRegistering ? "Create a strong password" : "Your password"}
+                  onChange={(event) =>
+                    updateField("password", event.target.value)
+                  }
+                  placeholder={
+                    isRegistering ? "Create a strong password" : "Your password"
+                  }
                   aria-invalid={Boolean(formErrors.password)}
                 />
                 <button
@@ -290,7 +306,9 @@ export default function AuthScreen({ invitationToken = "" }) {
                   ))}
                 </ul>
               )}
-              {formErrors.password && <FieldError>{formErrors.password}</FieldError>}
+              {formErrors.password && (
+                <FieldError>{formErrors.password}</FieldError>
+              )}
             </label>
             {!isRegistering && (
               <button
@@ -375,7 +393,10 @@ export default function AuthScreen({ invitationToken = "" }) {
 
 function FieldError({ children }) {
   return (
-    <small className="mt-1.5 block text-xs font-medium text-rose-700" role="alert">
+    <small
+      className="mt-1.5 block text-xs font-medium text-rose-700"
+      role="alert"
+    >
       {children}
     </small>
   );

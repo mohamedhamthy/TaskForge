@@ -36,7 +36,9 @@ export function mapTask(
     tag: task.labels?.[0] || "General",
     due:
       dueDate && task.dueDate
-        ? new Date(`${String(task.dueDate).slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", {
+        ? new Date(
+            `${String(task.dueDate).slice(0, 10)}T00:00:00`,
+          ).toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",
           })

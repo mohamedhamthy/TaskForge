@@ -3,7 +3,11 @@ import Dropdown from "./Dropdown";
 
 const roles = [
   { value: "ADMIN", label: "Admin", color: "var(--role-admin, #8b6bd6)" },
-  { value: "TEAM_LEAD", label: "Team Lead", color: "var(--role-lead, #3985a8)" },
+  {
+    value: "TEAM_LEAD",
+    label: "Team Lead",
+    color: "var(--role-lead, #3985a8)",
+  },
   { value: "MEMBER", label: "Member", color: "var(--role-member, #4d9a74)" },
 ];
 
@@ -63,20 +67,20 @@ export default function RoleSelect({
       {roles
         .filter((role) => role.value !== "ADMIN" || canAssignAdmin)
         .map((role) => (
-        <button
-          className="flex w-full items-center rounded-md px-2.5 py-2 text-left text-sm text-ink hover:bg-canvas focus-visible:outline-coral"
-          key={role.value}
-          type="button"
-          role="menuitem"
-          aria-current={value === role.value ? "true" : undefined}
-          onClick={() => onChange(role.value)}
-        >
-          <RoleBadge role={role.value} formatRole={formatRole} />
-          {value === role.value && (
-            <span className="ml-auto text-xs text-muted">Current</span>
-          )}
-        </button>
-      ))}
+          <button
+            className="flex w-full items-center rounded-md px-2.5 py-2 text-left text-sm text-ink hover:bg-canvas focus-visible:outline-coral"
+            key={role.value}
+            type="button"
+            role="menuitem"
+            aria-current={value === role.value ? "true" : undefined}
+            onClick={() => onChange(role.value)}
+          >
+            <RoleBadge role={role.value} formatRole={formatRole} />
+            {value === role.value && (
+              <span className="ml-auto text-xs text-muted">Current</span>
+            )}
+          </button>
+        ))}
       <span className="sr-only">Selected role: {selectedLabel}</span>
     </Dropdown>
   );

@@ -104,7 +104,11 @@ test(
         }),
       });
       const registration = await registrationResponse.json();
-      assert.equal(registrationResponse.status, 201, JSON.stringify(registration));
+      assert.equal(
+        registrationResponse.status,
+        201,
+        JSON.stringify(registration),
+      );
 
       const workspaceResponse = await fetch(`${baseUrl}/teams`, {
         method: "POST",

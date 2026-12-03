@@ -6,8 +6,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../middleware/validate.js";
 
 const router = Router();
-const hashToken = (token) =>
-  createHash("sha256").update(token).digest("hex");
+const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 
 router.get(
   "/:token",
@@ -39,7 +38,10 @@ router.get(
     if (!workspace)
       return res
         .status(410)
-        .json({ success: false, message: "This workspace is no longer available" });
+        .json({
+          success: false,
+          message: "This workspace is no longer available",
+        });
 
     res.json({
       success: true,
@@ -101,7 +103,10 @@ router.post(
     if (!workspace)
       return res
         .status(410)
-        .json({ success: false, message: "This workspace is no longer available" });
+        .json({
+          success: false,
+          message: "This workspace is no longer available",
+        });
 
     invitation = await Invitation.findOneAndUpdate(
       {

@@ -77,7 +77,11 @@ export default function WorkspaceSwitcher({
           onClick={() => setMenuOpen((open) => !open)}
         >
           {activeTeam?.logoUrl ? (
-            <img className="h-[26px] w-[26px] rounded-md object-cover" src={activeTeam.logoUrl} alt="" />
+            <img
+              className="h-[26px] w-[26px] rounded-md object-cover"
+              src={activeTeam.logoUrl}
+              alt=""
+            />
           ) : (
             <span className="[width:26px] [height:26px] [border-radius:7px] grid place-items-center [color:#fff] [background:#596479] font-bold">
               {activeTeam?.name?.slice(0, 1).toUpperCase() || "W"}
@@ -107,7 +111,9 @@ export default function WorkspaceSwitcher({
                   setName(activeTeam.name || "");
                   setDescription(activeTeam.description || "");
                   setTimezone(activeTeam.settings?.timezone || "UTC");
-                  setWeekStartsOn(String(activeTeam.settings?.weekStartsOn ?? 1));
+                  setWeekStartsOn(
+                    String(activeTeam.settings?.weekStartsOn ?? 1),
+                  );
                   setError("");
                   setMenuOpen(false);
                   onCloseCreateWorkspace();
@@ -260,7 +266,11 @@ export default function WorkspaceSwitcher({
                 className="action-button [color:#fff] bg-navy [box-shadow:0_4px_10px_rgba(36,_44,_61,_0.17)]"
                 disabled={saving}
               >
-                {saving ? "Saving..." : editOpen ? "Save settings" : "Create workspace"}
+                {saving
+                  ? "Saving..."
+                  : editOpen
+                    ? "Save settings"
+                    : "Create workspace"}
               </button>
             </div>
           </form>

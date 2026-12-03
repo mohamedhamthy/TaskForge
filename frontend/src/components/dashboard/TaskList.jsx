@@ -61,9 +61,7 @@ export default function TaskList({
                   onChange={(event) => onMoveTask(task.id, event.target.value)}
                 >
                   {statuses
-                    .filter(
-                      (status) => status !== "done" || canCompleteTasks,
-                    )
+                    .filter((status) => status !== "done" || canCompleteTasks)
                     .map((status) => (
                       <option key={status} value={status}>
                         {statusLabel(status)}

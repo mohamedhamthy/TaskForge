@@ -133,8 +133,12 @@ function InvitationAcceptance({ user, token }) {
   return (
     <main className="grid min-h-screen place-items-center bg-canvas p-6">
       <section className="w-full max-w-md rounded-xl border border-line bg-paper p-6 text-ink shadow-lg">
-        <h1 className="font-display text-xl font-semibold">Invitation not accepted</h1>
-        <p className="mt-3 text-sm text-muted" role="alert">{error}</p>
+        <h1 className="font-display text-xl font-semibold">
+          Invitation not accepted
+        </h1>
+        <p className="mt-3 text-sm text-muted" role="alert">
+          {error}
+        </p>
         <div className="mt-5 flex flex-wrap gap-2">
           <button
             className="action-button bg-navy text-white"
@@ -167,7 +171,10 @@ function WorkspaceLoader() {
       aria-label="Loading your workspace"
     >
       <span className="sr-only">Loading your workspace...</span>
-      <div className="w-full max-w-3xl animate-pulse space-y-4" aria-hidden="true">
+      <div
+        className="w-full max-w-3xl animate-pulse space-y-4"
+        aria-hidden="true"
+      >
         <Skeleton className="h-10 w-48" />
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[0, 1, 2, 3].map((item) => (
@@ -185,11 +192,7 @@ function WorkspaceLoader() {
 }
 
 function WorkspaceApp({ user }) {
-  const {
-    logout,
-    successMessage,
-    clearSuccessMessage,
-  } = useAuthStore();
+  const { logout, successMessage, clearSuccessMessage } = useAuthStore();
   const [tasks, setTasks] = useState([]);
   const [taskPagination, setTaskPagination] = useState({
     page: 0,
@@ -250,8 +253,10 @@ function WorkspaceApp({ user }) {
   const [workspaceInviteEmail, setWorkspaceInviteEmail] = useState("");
   const [workspaceInviteRole, setWorkspaceInviteRole] = useState("MEMBER");
   const [workspaceInviteUrl, setWorkspaceInviteUrl] = useState("");
-  const [workspaceInviteEmailSent, setWorkspaceInviteEmailSent] = useState(false);
-  const [workspaceInviteEmailError, setWorkspaceInviteEmailError] = useState("");
+  const [workspaceInviteEmailSent, setWorkspaceInviteEmailSent] =
+    useState(false);
+  const [workspaceInviteEmailError, setWorkspaceInviteEmailError] =
+    useState("");
   const [workspaceInviteCopied, setWorkspaceInviteCopied] = useState(false);
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -279,10 +284,7 @@ function WorkspaceApp({ user }) {
   const setWorkspaceError = useCallback((message) => {
     setWorkspaceErrorState(message);
     if (message) setToast({ type: "error", message });
-    else
-      setToast((current) =>
-        current?.type === "error" ? null : current,
-      );
+    else setToast((current) => (current?.type === "error" ? null : current));
   }, []);
 
   useEffect(() => {
@@ -434,23 +436,23 @@ function WorkspaceApp({ user }) {
         setProjects(nextProjects);
         setTaskForm((current) => ({
           ...current,
-          projectId: nextProjects.some((project) => project._id === current.projectId)
+          projectId: nextProjects.some(
+            (project) => project._id === current.projectId,
+          )
             ? current.projectId
             : nextProjects[0]?._id || "",
         }));
         setTasks(
-          mapWorkspaceTasks(
-            taskResponse.data || [],
-            nextProjects,
-            user.id,
-          ),
+          mapWorkspaceTasks(taskResponse.data || [], nextProjects, user.id),
         );
-        setTaskPagination(taskResponse.pagination || {
-          page: 1,
-          limit: 100,
-          hasMore: false,
-          nextPage: null,
-        });
+        setTaskPagination(
+          taskResponse.pagination || {
+            page: 1,
+            limit: 100,
+            hasMore: false,
+            nextPage: null,
+          },
+        );
       } catch (error) {
         if (active) setWorkspaceError(error.message);
       }
@@ -548,9 +550,11 @@ function WorkspaceApp({ user }) {
     if (!socket) return undefined;
     let active = true;
     const joinRooms = () => {
-      socketProjects.filter((project) => project.canJoinRoom).forEach((project) =>
-        socket.emit("room:join", { type: "project", id: project.id }),
-      );
+      socketProjects
+        .filter((project) => project.canJoinRoom)
+        .forEach((project) =>
+          socket.emit("room:join", { type: "project", id: project.id }),
+        );
       socketTaskIds
         .split(",")
         .filter(Boolean)
@@ -638,9 +642,11 @@ function WorkspaceApp({ user }) {
       socket.off("comment.deleted", refreshComments);
       socket.off("notification.created", receiveNotification);
       active = false;
-      socketProjects.filter((project) => project.canJoinRoom).forEach((project) =>
-        socket.emit("room:leave", { type: "project", id: project.id }),
-      );
+      socketProjects
+        .filter((project) => project.canJoinRoom)
+        .forEach((project) =>
+          socket.emit("room:leave", { type: "project", id: project.id }),
+        );
       socketTaskIds
         .split(",")
         .filter(Boolean)
@@ -656,9 +662,7 @@ function WorkspaceApp({ user }) {
   const activeTeam = teams.find((team) => team._id === activeTeamId);
   const visibleToast =
     toast ||
-    (successMessage
-      ? { type: "success", message: successMessage }
-      : null);
+    (successMessage ? { type: "success", message: successMessage } : null);
   const mustChangePassword = Boolean(user?.mustChangePassword);
   const shouldShowSettings = settingsOpen || mustChangePassword;
   const finishAccountSetup = () => {
@@ -704,9 +708,7 @@ function WorkspaceApp({ user }) {
     } catch (error) {
       setTasks((current) =>
         current.map((task) =>
-          task.id === taskId
-            ? { ...task, status: previousTask.status }
-            : task,
+          task.id === taskId ? { ...task, status: previousTask.status } : task,
         ),
       );
       setWorkspaceError(error.message);
@@ -894,9 +896,7 @@ function WorkspaceApp({ user }) {
       setTasks((current) =>
         current.filter((task) => task.projectId !== project._id),
       );
-      setActiveProjectId((current) =>
-        current === project._id ? "" : current,
-      );
+      setActiveProjectId((current) => (current === project._id ? "" : current));
       setTaskForm((current) => ({
         ...current,
         projectId:
@@ -976,7 +976,9 @@ function WorkspaceApp({ user }) {
       setToast({ type: "success", message: "Invitation link copied." });
     } catch {
       setWorkspaceInviteCopied(false);
-      setWorkspaceError("Copy is unavailable. Select the invitation link to copy it.");
+      setWorkspaceError(
+        "Copy is unavailable. Select the invitation link to copy it.",
+      );
     }
   };
 
@@ -1075,7 +1077,10 @@ function WorkspaceApp({ user }) {
     }
   };
   const deleteSelectedTask = async () => {
-    if (!selectedTask?._id || !window.confirm("Delete this task and its comments?"))
+    if (
+      !selectedTask?._id ||
+      !window.confirm("Delete this task and its comments?")
+    )
       return;
     setDeletingTask(true);
     try {
@@ -1102,9 +1107,7 @@ function WorkspaceApp({ user }) {
       const projectId = String(
         response.data.project?._id || response.data.project,
       );
-      const project = projects.find(
-        (entry) => String(entry._id) === projectId,
-      );
+      const project = projects.find((entry) => String(entry._id) === projectId);
       setTasks((current) =>
         current.map((task, index) =>
           task.id === response.data._id
@@ -1114,7 +1117,9 @@ function WorkspaceApp({ user }) {
                 index,
                 projectIndex: Math.max(
                   0,
-                  projects.findIndex((entry) => String(entry._id) === projectId),
+                  projects.findIndex(
+                    (entry) => String(entry._id) === projectId,
+                  ),
                 ),
                 userId: user.id,
                 includeMine: true,
@@ -1215,7 +1220,9 @@ function WorkspaceApp({ user }) {
     }),
     {},
   );
-  const completedTaskCount = tasks.filter((task) => task.status === "done").length;
+  const completedTaskCount = tasks.filter(
+    (task) => task.status === "done",
+  ).length;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const overdueTaskCount = tasks.filter((task) => {
@@ -1581,9 +1588,7 @@ function WorkspaceApp({ user }) {
               )}
               <div className="[&_p]:text-muted [&_p]:[font-size:11px] [&_p]:[margin:8px_0_0] flex justify-between items-center [&_h2]:[margin:0] [&_h2]:[font:600_17px_'Space_Grotesk'] [&_h2]:[letter-spacing:-0.3px] [[data-view=calendar]_&]:[display:none]">
                 <div>
-                  <h2>
-                    {activeProject?.name || "My workspace"}
-                  </h2>
+                  <h2>{activeProject?.name || "My workspace"}</h2>
                   <p>Keep an eye on the work that needs your attention.</p>
                 </div>
                 <div
@@ -1879,7 +1884,8 @@ function WorkspaceApp({ user }) {
                           (member.user?._id || member.user) !== memberId,
                       ),
                     );
-                    api.workspaceTeams(activeTeamId)
+                    api
+                      .workspaceTeams(activeTeamId)
                       .then((response) =>
                         setWorkspaceTeams(response.data || []),
                       )
@@ -1901,8 +1907,11 @@ function WorkspaceApp({ user }) {
                   tasks={tasks}
                   onClose={() => {
                     setWorkspaceTeamsOpen(false);
-                    api.workspaceTeams(activeTeamId)
-                      .then((response) => setWorkspaceTeams(response.data || []))
+                    api
+                      .workspaceTeams(activeTeamId)
+                      .then((response) =>
+                        setWorkspaceTeams(response.data || []),
+                      )
                       .catch((error) => setWorkspaceError(error.message));
                   }}
                 />

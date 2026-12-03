@@ -55,8 +55,7 @@ export default function TeamPermissions({
                   formatRole={formatRole}
                   canAssignAdmin={isOwner}
                   disabled={
-                    memberUserId === userId ||
-                    (!isOwner && role === "ADMIN")
+                    memberUserId === userId || (!isOwner && role === "ADMIN")
                   }
                   onChange={(nextRole) =>
                     onChangeMemberRole(memberUserId, nextRole)

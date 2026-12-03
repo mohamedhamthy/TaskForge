@@ -37,7 +37,9 @@ if (
       jwtSecret,
     ))
 ) {
-  throw new Error("JWT_SECRET must be a unique secret of at least 32 characters");
+  throw new Error(
+    "JWT_SECRET must be a unique secret of at least 32 characters",
+  );
 }
 
 function parsePort(value) {

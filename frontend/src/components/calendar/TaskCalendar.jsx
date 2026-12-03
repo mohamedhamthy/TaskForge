@@ -147,9 +147,7 @@ export default function TaskCalendar({
         ? range.start
         : startOfWeek(range.start, { weekStartsOn });
     const end =
-      period === "Week"
-        ? range.end
-        : endOfWeek(range.end, { weekStartsOn });
+      period === "Week" ? range.end : endOfWeek(range.end, { weekStartsOn });
     return eachDayOfInterval({ start, end });
   }, [period, range, weekStartsOn]);
   const agendaTasks = useMemo(
@@ -159,9 +157,7 @@ export default function TaskCalendar({
           const due = taskDate(task);
           return due >= range.start && due <= range.end;
         })
-        .sort(
-          (a, b) => taskDate(a).getTime() - taskDate(b).getTime(),
-        ),
+        .sort((a, b) => taskDate(a).getTime() - taskDate(b).getTime()),
     [range, scheduledTasks],
   );
   const dateLabel =
@@ -280,9 +276,7 @@ export default function TaskCalendar({
                       <strong className="block truncate text-sm text-ink">
                         {task.title}
                       </strong>
-                      <span className="text-xs text-muted">
-                        {task.project}
-                      </span>
+                      <span className="text-xs text-muted">{task.project}</span>
                     </span>
                     <span className="shrink-0 text-xs font-medium text-ink">
                       {format(taskDate(task), "EEE, MMM d")}
@@ -292,7 +286,10 @@ export default function TaskCalendar({
               ) : (
                 <div className="grid min-h-44 place-items-center text-center">
                   <div>
-                    <CalendarDays className="mx-auto mb-2 text-muted" size={24} />
+                    <CalendarDays
+                      className="mx-auto mb-2 text-muted"
+                      size={24}
+                    />
                     <p className="text-sm font-semibold text-ink">
                       Nothing scheduled yet
                     </p>

@@ -3,7 +3,9 @@ import { createServer } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const distDirectory = resolve(fileURLToPath(new URL("./dist/", import.meta.url)));
+const distDirectory = resolve(
+  fileURLToPath(new URL("./dist/", import.meta.url)),
+);
 const indexFile = resolve(distDirectory, "index.html");
 const port = Number(process.env.PORT || 4173);
 const mimeTypes = {
@@ -41,12 +43,14 @@ function sendFile(request, response, filePath, pathname) {
 
   response.writeHead(200, {
     "Content-Length": fileStat.size,
-    "Content-Type": mimeTypes[extname(filePath).toLowerCase()] || "application/octet-stream",
-    "Cache-Control": pathname === "/" || filePath === indexFile
-      ? "no-cache"
-      : pathname.startsWith("/assets/")
-        ? "public, max-age=31536000, immutable"
-        : "public, max-age=3600",
+    "Content-Type":
+      mimeTypes[extname(filePath).toLowerCase()] || "application/octet-stream",
+    "Cache-Control":
+      pathname === "/" || filePath === indexFile
+        ? "no-cache"
+        : pathname.startsWith("/assets/")
+          ? "public, max-age=31536000, immutable"
+          : "public, max-age=3600",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
   });
@@ -77,7 +81,8 @@ const server = createServer((request, response) => {
 
   const filePath = resolve(distDirectory, `.${pathname}`);
   if (
-    (filePath !== distDirectory && !filePath.startsWith(`${distDirectory}${sep}`)) ||
+    (filePath !== distDirectory &&
+      !filePath.startsWith(`${distDirectory}${sep}`)) ||
     pathname.includes("\0")
   ) {
     response.writeHead(404).end("Not found");

@@ -22,9 +22,7 @@ const emitCommentEvent = (req, event, comment) => {
 const loadTask = asyncHandler(async (req, res, next) => {
   const task = await Task.findById(req.params.taskId);
   if (!task)
-    return res
-      .status(404)
-      .json({ success: false, message: "Task not found" });
+    return res.status(404).json({ success: false, message: "Task not found" });
   req.task = task;
   req.params.projectId = task.project.toString();
   next();

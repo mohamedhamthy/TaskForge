@@ -37,11 +37,7 @@ export async function requireAuth(req, res, next) {
     return res
       .status(401)
       .json({ success: false, message: "Token has been revoked" });
-  const accountSetupRoutes = [
-    "/me",
-    "/logout",
-    "/change-password",
-  ];
+  const accountSetupRoutes = ["/me", "/logout", "/change-password"];
   if (
     req.user.mustChangePassword &&
     (req.baseUrl !== "/api/auth" || !accountSetupRoutes.includes(req.path))

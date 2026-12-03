@@ -193,10 +193,7 @@ export function CreateMemberModal({
     <Modal
       eyebrow="ADMIN ACTION"
       title={
-        <>
-          Create{" "}
-          {memberForm.role === "TEAM_LEAD" ? "team lead" : "member"}
-        </>
+        <>Create {memberForm.role === "TEAM_LEAD" ? "team lead" : "member"}</>
       }
       description={
         <p className="[margin:-4px_0_2px] text-muted [font-size:11px] [line-height:1.5]">
@@ -278,7 +275,13 @@ export function InviteWorkspaceMemberModal({
       onClose={onClose}
       onSubmit={onSubmit}
       submitting={saving}
-      submitLabel={saving ? "Inviting..." : invitationUrl ? "Create another invitation" : "Create invitation"}
+      submitLabel={
+        saving
+          ? "Inviting..."
+          : invitationUrl
+            ? "Create another invitation"
+            : "Create invitation"
+      }
     >
       <FormField label="Invitee email">
         <input
@@ -315,7 +318,11 @@ export function InviteWorkspaceMemberModal({
               value={invitationUrl}
               onClick={(event) => event.currentTarget.select()}
             />
-            <button type="button" className="action-button border border-line" onClick={onCopy}>
+            <button
+              type="button"
+              className="action-button border border-line"
+              onClick={onCopy}
+            >
               {copied ? "Copied" : "Copy link"}
             </button>
           </div>

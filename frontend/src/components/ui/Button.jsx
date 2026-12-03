@@ -11,9 +11,6 @@ export default function Button({
   ...props
 }) {
   return (
-    <button
-      className={`${variants[variant]} ${className}`.trim()}
-      {...props}
-    />
+    <button className={`${variants[variant]} ${className}`.trim()} {...props} />
   );
 }

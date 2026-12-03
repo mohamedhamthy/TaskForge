@@ -4,12 +4,7 @@ import Badge from "../ui/Badge";
 import EmptyState from "../ui/EmptyState";
 import { dynamicStyles } from "../../tailwindStyles.js";
 
-export function TaskCard({
-  task,
-  onOpen,
-  onMove,
-  canCompleteTasks = false,
-}) {
+export function TaskCard({ task, onOpen, onMove, canCompleteTasks = false }) {
   return (
     <article
       className="relative cursor-grab rounded-[var(--radius-sm)] border border-line bg-paper p-3 text-ink shadow-[var(--shadow-card)] transition hover:-translate-y-0.5 hover:shadow-[var(--shadow)] active:cursor-grabbing"
@@ -27,7 +22,9 @@ export function TaskCard({
           {task.priority}
         </Badge>
       </div>
-      <h4 className="my-2.5 text-sm font-semibold leading-snug">{task.title}</h4>
+      <h4 className="my-2.5 text-sm font-semibold leading-snug">
+        {task.title}
+      </h4>
       <p className="flex items-center gap-1.5 truncate text-xs text-muted">
         <span
           className={`inline-block [width:8px] [height:8px] [border-radius:3px] shrink-0 ${dynamicStyles.color[task.color]}`}
@@ -59,14 +56,14 @@ export function TaskCard({
         {["backlog", "todo", "progress", "review", "done"]
           .filter((status) => status !== "done" || canCompleteTasks)
           .map((status) => (
-          <option value={status} key={status}>
-            {status === "todo"
-              ? "To do"
-              : status === "progress"
-                ? "In progress"
-                : status[0].toUpperCase() + status.slice(1)}
-          </option>
-        ))}
+            <option value={status} key={status}>
+              {status === "todo"
+                ? "To do"
+                : status === "progress"
+                  ? "In progress"
+                  : status[0].toUpperCase() + status.slice(1)}
+            </option>
+          ))}
       </select>
     </article>
   );
@@ -100,96 +97,100 @@ export default function TaskBoard({
                 ? "No tasks match your view"
                 : !hasWorkspace
                   ? "Set up your workspace"
-                : hasProjects
-                  ? "Nothing to work on yet"
-                  : "No projects yet"
+                  : hasProjects
+                    ? "Nothing to work on yet"
+                    : "No projects yet"
             }
             description={
               totalTaskCount
                 ? "Try a different search or priority filter."
                 : !hasWorkspace
                   ? "Create a private workspace to get started. You can invite teammates whenever you are ready."
-                : hasProjects
-                  ? "Tasks will show up here when your team adds work."
-                  : "Create a project to give your team a place to organize tasks."
+                  : hasProjects
+                    ? "Tasks will show up here when your team adds work."
+                    : "Create a project to give your team a place to organize tasks."
             }
-            action={!totalTaskCount && hasProjects && canCreateTask ? (
-              <button
-                type="button"
-                className="mt-4 rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-                onClick={onAddTask}
-              >
-                Add your first task
-              </button>
-            ) : !totalTaskCount && canManageProjects ? (
-              <button
-                type="button"
-                className="mt-4 rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-                onClick={onCreateProject}
-              >
-                Create a project
-              </button>
-            ) : null}
-            note={!totalTaskCount && !hasWorkspace
-              ? "Choose Create workspace from the workspace selector in the sidebar."
-              : !totalTaskCount && !hasProjects && !canManageProjects
-              ? "Ask your workspace owner to create a project."
-              : undefined}
+            action={
+              !totalTaskCount && hasProjects && canCreateTask ? (
+                <button
+                  type="button"
+                  className="mt-4 rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+                  onClick={onAddTask}
+                >
+                  Add your first task
+                </button>
+              ) : !totalTaskCount && canManageProjects ? (
+                <button
+                  type="button"
+                  className="mt-4 rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+                  onClick={onCreateProject}
+                >
+                  Create a project
+                </button>
+              ) : null
+            }
+            note={
+              !totalTaskCount && !hasWorkspace
+                ? "Choose Create workspace from the workspace selector in the sidebar."
+                : !totalTaskCount && !hasProjects && !canManageProjects
+                  ? "Ask your workspace owner to create a project."
+                  : undefined
+            }
           />
         </div>
       ) : (
         columns.map((column) => (
-        <div
-          className="min-h-[290px] rounded-lg p-2 transition-colors hover:bg-paper/50"
-          key={column.id}
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => {
-            event.preventDefault();
-            const taskId = event.dataTransfer.getData("text/task-id");
-            if (column.id === "done" && !canCompleteTasks) return;
-            if (taskId) onMoveTask(taskId, column.id);
-          }}
-        >
-          <div className="mb-3 flex items-center justify-between [&_>_div]:flex [&_>_div]:items-center [&_>_div]:gap-2 [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold">
-            <div>
-              <span className={` ${dynamicStyles.tone[column.tone]}`}></span>
-              <h3>{column.label}</h3>
-              <span className="[color:#aaa8a6] [font-size:10px]">
-                {tasks.filter((task) => task.status === column.id).length}
-              </span>
+          <div
+            className="min-h-[290px] rounded-lg p-2 transition-colors hover:bg-paper/50"
+            key={column.id}
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={(event) => {
+              event.preventDefault();
+              const taskId = event.dataTransfer.getData("text/task-id");
+              if (column.id === "done" && !canCompleteTasks) return;
+              if (taskId) onMoveTask(taskId, column.id);
+            }}
+          >
+            <div className="mb-3 flex items-center justify-between [&_>_div]:flex [&_>_div]:items-center [&_>_div]:gap-2 [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold">
+              <div>
+                <span className={` ${dynamicStyles.tone[column.tone]}`}></span>
+                <h3>{column.label}</h3>
+                <span className="[color:#aaa8a6] [font-size:10px]">
+                  {tasks.filter((task) => task.status === column.id).length}
+                </span>
+              </div>
+              {canCreateTask && (
+                <button
+                  className="relative grid place-items-center border-0 [background:transparent] [color:#9b999b]"
+                  aria-label={`Add task to ${column.label}`}
+                  onClick={onAddTask}
+                >
+                  <Plus size={16} />
+                </button>
+              )}
             </div>
-            {canCreateTask && (
+            <div className="flex flex-col [gap:9px]">
+              {tasks
+                .filter((task) => task.status === column.id)
+                .map((task) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    onOpen={onOpenTask}
+                    onMove={onMoveTask}
+                    canCompleteTasks={canCompleteTasks}
+                  />
+                ))}
+            </div>
+            {column.id === "backlog" && canCreateTask && (
               <button
-                className="relative grid place-items-center border-0 [background:transparent] [color:#9b999b]"
-                aria-label={`Add task to ${column.label}`}
+                className="flex items-center [gap:5px] [margin-top:9px] border-0 [background:transparent] [color:#aaa8a6] [font-size:10px] [padding:4px]"
                 onClick={onAddTask}
               >
-                <Plus size={16} />
+                <Plus size={16} /> Add task
               </button>
             )}
           </div>
-          <div className="flex flex-col [gap:9px]">
-            {tasks
-              .filter((task) => task.status === column.id)
-              .map((task) => (
-                <TaskCard
-                  key={task.id}
-                  task={task}
-                  onOpen={onOpenTask}
-                  onMove={onMoveTask}
-                  canCompleteTasks={canCompleteTasks}
-                />
-              ))}
-          </div>
-          {column.id === "backlog" && canCreateTask && (
-            <button
-              className="flex items-center [gap:5px] [margin-top:9px] border-0 [background:transparent] [color:#aaa8a6] [font-size:10px] [padding:4px]"
-              onClick={onAddTask}
-            >
-              <Plus size={16} /> Add task
-            </button>
-          )}
-        </div>
         ))
       )}
     </section>

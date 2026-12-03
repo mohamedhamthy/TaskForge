@@ -29,10 +29,7 @@ export default function ActivityModal({ activityItems, onClose }) {
                 className="flex items-center [gap:10px] [padding:12px_0] [border-top:1px_solid_#f0f0ec] [&_p]:[margin:0] [&_p]:[color:#77747a] [&_p]:[font-size:10px] [&_strong]:text-ink [&_small]:[display:block] [&_small]:[margin-top:4px] [&_small]:text-muted [&_small]:[font-size:9px]"
                 key={item._id}
               >
-                <Avatar
-                  as="div"
-                  name={item.user?.name?.slice(0, 2) || "?"}
-                />
+                <Avatar as="div" name={item.user?.name?.slice(0, 2) || "?"} />
                 <p>
                   <strong>{item.user?.name || "Team member"}</strong>{" "}
                   {item.action}

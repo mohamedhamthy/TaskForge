@@ -25,13 +25,13 @@ export default function TaskDetailsModal({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => ({
-      title: selectedTask.title || "",
-      description: selectedTask.description || "",
-      priority: selectedTask.priority || "MEDIUM",
-      dueDate: selectedTask.dueDate
-        ? String(selectedTask.dueDate).slice(0, 10)
-        : "",
-    }));
+    title: selectedTask.title || "",
+    description: selectedTask.description || "",
+    priority: selectedTask.priority || "MEDIUM",
+    dueDate: selectedTask.dueDate
+      ? String(selectedTask.dueDate).slice(0, 10)
+      : "",
+  }));
 
   const updateDraft = (event) =>
     setDraft((current) => ({
@@ -81,7 +81,7 @@ export default function TaskDetailsModal({
                 type="button"
                 className="action-button border border-line"
                 disabled={savingTaskEdit}
-                onClick={() => editing ? setEditing(false) : startEditing()}
+                onClick={() => (editing ? setEditing(false) : startEditing())}
               >
                 <Pencil size={14} /> {editing ? "Cancel edit" : "Edit task"}
               </button>
@@ -242,9 +242,11 @@ export default function TaskDetailsModal({
                             disabled={deletingCommentId === comment._id}
                             onClick={() => onDeleteComment(comment)}
                           >
-                            {deletingCommentId === comment._id
-                              ? "…"
-                              : <Trash2 size={13} />}
+                            {deletingCommentId === comment._id ? (
+                              "…"
+                            ) : (
+                              <Trash2 size={13} />
+                            )}
                           </button>
                         )}
                       </div>

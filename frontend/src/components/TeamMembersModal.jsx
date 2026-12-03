@@ -61,7 +61,11 @@ export default function TeamMembersModal({
 
   const removeMember = async (member) => {
     const memberId = member.user?._id || member.user;
-    if (!window.confirm(`Remove ${member.user?.name || "this member"} from the workspace?`))
+    if (
+      !window.confirm(
+        `Remove ${member.user?.name || "this member"} from the workspace?`,
+      )
+    )
       return;
     setRemovingMember(memberId);
     setMessage("");
@@ -108,7 +112,7 @@ export default function TeamMembersModal({
         "Copy was unavailable. Select the temporary password to copy it.",
       );
     }
-  };  
+  };
 
   return (
     <div
@@ -118,7 +122,7 @@ export default function TeamMembersModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <section    
+      <section
         className="[width:min(100%,_620px)] [max-height:78vh] [overflow:auto] [padding:24px] [border:1px_solid_var(--line)] [border-radius:10px] bg-paper [box-shadow:0_24px_80px_rgba(31,_37,_52,_0.2)] dark:text-ink dark:border-line dark:bg-paper"
         role="dialog"
         aria-modal="true"
@@ -143,57 +147,61 @@ export default function TeamMembersModal({
           {members.map((member) => {
             const memberId = member.user?._id || member.user;
             return (
-            <div
-              className="flex items-center [gap:10px] [padding:12px_0] [border-top:1px_solid_#f0f0ec] [&_strong]:text-ink [&_small]:[display:block] [&_small]:[margin-top:4px] [&_small]:text-muted [&_small]:[font-size:9px] [&_>_div:nth-child(2)]:grid [&_>_div:nth-child(2)]:flex-1 [&_>_div:nth-child(2)]:[gap:3px] [&_>_span]:[padding:4px_7px] [&_>_span]:[border-radius:4px] [&_>_span]:[color:#b85e51] [&_>_span]:[background:#fff0ed] [&_>_span]:[font-size:8px] [&_>_span]:font-bold [&_>_span]:uppercase max-[520px]:[align-items:flex-start] max-[520px]:[flex-wrap:wrap] dark:[&_small]:text-muted"
-              key={member.user?._id || member.user}
-            >
-              <div className="[width:27px] [height:27px] inline-grid place-items-center [border-radius:50%] [font-size:9px] font-bold shrink-0 [color:#995349] [background:#f8c1b8]">
-                {(member.user?.name || "?").slice(0, 2).toUpperCase()}
-              </div>
-              <div className="grid flex-1 [gap:3px] min-w-0">
-                <strong>{member.user?.name || "Team member"}</strong>
-                <small>{member.user?.email || ""}</small>
-              </div>
-              <div className="flex items-center [justify-content:end] gap-2 [margin-left:auto] [&_>_span]:[padding:4px_7px] [&_>_span]:[border-radius:4px] [&_>_span]:[color:#b85e51] [&_>_span]:[background:#fff0ed] [&_>_span]:[font-size:8px] [&_>_span]:font-bold [&_>_span]:uppercase [&_>_span]:[white-space:nowrap] max-[520px]:w-full max-[520px]:justify-between max-[520px]:[margin-left:42px]">
-                <span>{member.role.replace("_", " ")}</span>
-                {canResetPassword(member) && (
-                  <button
-                    type="button"
-                    className="flex items-center [gap:5px] [padding:6px_8px] [border:1px_solid_var(--line)] [border-radius:5px] text-ink [background:transparent] [font:inherit] [font-size:9px] [cursor:pointer] [white-space:nowrap] [&:hover]:[background:#fff0ed] [&:disabled]:[cursor:wait] [&:disabled]:[opacity:0.6] dark:text-ink dark:border-line dark:[background:#2b2e34] dark:[&:hover]:[background:#393137]"
-                    disabled={saving}
-                    onClick={() => {
-                      setResetTarget(member);
-                      setTemporaryPassword("");
-                      setMessage("");
-                      setCopied(false);
-                    }}
-                  >
-                    <KeyRound size={13} />
-                    Reset password
-                  </button>
-                )}
-                {(isOwner ||
-                  (isAdmin && !["OWNER", "ADMIN"].includes(member.role))) &&
-                  memberId !== currentUserId && (
+              <div
+                className="flex items-center [gap:10px] [padding:12px_0] [border-top:1px_solid_#f0f0ec] [&_strong]:text-ink [&_small]:[display:block] [&_small]:[margin-top:4px] [&_small]:text-muted [&_small]:[font-size:9px] [&_>_div:nth-child(2)]:grid [&_>_div:nth-child(2)]:flex-1 [&_>_div:nth-child(2)]:[gap:3px] [&_>_span]:[padding:4px_7px] [&_>_span]:[border-radius:4px] [&_>_span]:[color:#b85e51] [&_>_span]:[background:#fff0ed] [&_>_span]:[font-size:8px] [&_>_span]:font-bold [&_>_span]:uppercase max-[520px]:[align-items:flex-start] max-[520px]:[flex-wrap:wrap] dark:[&_small]:text-muted"
+                key={member.user?._id || member.user}
+              >
+                <div className="[width:27px] [height:27px] inline-grid place-items-center [border-radius:50%] [font-size:9px] font-bold shrink-0 [color:#995349] [background:#f8c1b8]">
+                  {(member.user?.name || "?").slice(0, 2).toUpperCase()}
+                </div>
+                <div className="grid flex-1 [gap:3px] min-w-0">
+                  <strong>{member.user?.name || "Team member"}</strong>
+                  <small>{member.user?.email || ""}</small>
+                </div>
+                <div className="flex items-center [justify-content:end] gap-2 [margin-left:auto] [&_>_span]:[padding:4px_7px] [&_>_span]:[border-radius:4px] [&_>_span]:[color:#b85e51] [&_>_span]:[background:#fff0ed] [&_>_span]:[font-size:8px] [&_>_span]:font-bold [&_>_span]:uppercase [&_>_span]:[white-space:nowrap] max-[520px]:w-full max-[520px]:justify-between max-[520px]:[margin-left:42px]">
+                  <span>{member.role.replace("_", " ")}</span>
+                  {canResetPassword(member) && (
                     <button
                       type="button"
-                      className="text-xs text-muted hover:text-rose-700"
-                      disabled={Boolean(removingMember)}
-                      onClick={() => removeMember(member)}
+                      className="flex items-center [gap:5px] [padding:6px_8px] [border:1px_solid_var(--line)] [border-radius:5px] text-ink [background:transparent] [font:inherit] [font-size:9px] [cursor:pointer] [white-space:nowrap] [&:hover]:[background:#fff0ed] [&:disabled]:[cursor:wait] [&:disabled]:[opacity:0.6] dark:text-ink dark:border-line dark:[background:#2b2e34] dark:[&:hover]:[background:#393137]"
+                      disabled={saving}
+                      onClick={() => {
+                        setResetTarget(member);
+                        setTemporaryPassword("");
+                        setMessage("");
+                        setCopied(false);
+                      }}
                     >
-                      {removingMember === memberId ? "Removing..." : "Remove"}
+                      <KeyRound size={13} />
+                      Reset password
                     </button>
                   )}
+                  {(isOwner ||
+                    (isAdmin && !["OWNER", "ADMIN"].includes(member.role))) &&
+                    memberId !== currentUserId && (
+                      <button
+                        type="button"
+                        className="text-xs text-muted hover:text-rose-700"
+                        disabled={Boolean(removingMember)}
+                        onClick={() => removeMember(member)}
+                      >
+                        {removingMember === memberId ? "Removing..." : "Remove"}
+                      </button>
+                    )}
+                </div>
               </div>
-            </div>
             );
           })}
         </div>
         {(isOwner || isAdmin) && (
           <section className="mt-6 border-t border-line pt-4">
-            <h3 className="font-display text-sm font-semibold">Workspace invitations</h3>
+            <h3 className="font-display text-sm font-semibold">
+              Workspace invitations
+            </h3>
             {invitationsLoading ? (
-              <p className="mt-2 text-sm text-muted" role="status">Loading invitations...</p>
+              <p className="mt-2 text-sm text-muted" role="status">
+                Loading invitations...
+              </p>
             ) : invitations.length ? (
               <ul className="mt-2 divide-y divide-line">
                 {invitations.map((invitation) => (
@@ -202,9 +210,12 @@ export default function TeamMembersModal({
                     key={invitation._id}
                   >
                     <span className="min-w-0">
-                      <strong className="block truncate">{invitation.email}</strong>
+                      <strong className="block truncate">
+                        {invitation.email}
+                      </strong>
                       <small className="text-muted">
-                        {invitation.role.replace("_", " ")} · {invitation.status.toLowerCase()}
+                        {invitation.role.replace("_", " ")} ·{" "}
+                        {invitation.status.toLowerCase()}
                       </small>
                     </span>
                     {invitation.status === "PENDING" && (
@@ -214,7 +225,9 @@ export default function TeamMembersModal({
                         disabled={Boolean(revokingInvitation)}
                         onClick={() => revokeInvitation(invitation._id)}
                       >
-                        {revokingInvitation === invitation._id ? "Revoking..." : "Revoke"}
+                        {revokingInvitation === invitation._id
+                          ? "Revoking..."
+                          : "Revoke"}
                       </button>
                     )}
                   </li>
@@ -223,7 +236,11 @@ export default function TeamMembersModal({
             ) : (
               <p className="mt-2 text-sm text-muted">No invitations yet.</p>
             )}
-            {message && <p className="mt-2 text-sm text-rose-700" role="alert">{message}</p>}
+            {message && (
+              <p className="mt-2 text-sm text-rose-700" role="alert">
+                {message}
+              </p>
+            )}
           </section>
         )}
         {resetTarget && (

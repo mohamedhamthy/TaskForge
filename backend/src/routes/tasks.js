@@ -25,7 +25,11 @@ const taskInput = z.object({
     .optional(),
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]).optional(),
   assignee: z.string().nullable().optional(),
-  team: z.string().regex(/^[a-f\d]{24}$/i).nullable().optional(),
+  team: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i)
+    .nullable()
+    .optional(),
   labels: z.array(z.string().max(30)).optional(),
   dueDate: z.coerce.date().nullable().optional(),
   position: z.number().min(0).optional(),
@@ -40,11 +44,11 @@ const canReviewTask = async (req) => {
   if (isProjectLead) return true;
   return Boolean(
     req.task.team &&
-      (await WorkspaceTeam.exists({
-        _id: req.task.team,
-        workspace: req.team._id,
-        lead: req.user._id,
-      })),
+    (await WorkspaceTeam.exists({
+      _id: req.task.team,
+      workspace: req.team._id,
+      lead: req.user._id,
+    })),
   );
 };
 const emitTaskEvent = (req, event, task) => {
@@ -288,11 +292,7 @@ router.patch(
         success: false,
         message: "You can only update tasks you created or are assigned to",
       });
-    if (
-      req.body.assignee !== undefined &&
-      !isOwnerOrAdmin &&
-      !isTeamLead
-    )
+    if (req.body.assignee !== undefined && !isOwnerOrAdmin && !isTeamLead)
       return res.status(403).json({
         success: false,
         message: "Only workspace admins and team leads can assign tasks",
@@ -324,10 +324,7 @@ router.patch(
             success: false,
             message: "Team not found in this workspace",
           });
-        if (
-          isTeamLead &&
-          nextTeam.lead?.toString() !== req.user._id.toString()
-        )
+        if (isTeamLead && nextTeam.lead?.toString() !== req.user._id.toString())
           return res.status(403).json({
             success: false,
             message: "Team leads can only assign tasks to their teams",
@@ -348,11 +345,7 @@ router.patch(
           });
       }
     }
-    if (
-      req.body.team === undefined &&
-      req.body.assignee &&
-      req.task.team
-    ) {
+    if (req.body.team === undefined && req.body.assignee && req.task.team) {
       const currentTeam = await WorkspaceTeam.findOne({
         _id: req.task.team,
         workspace: req.team._id,
@@ -446,7 +439,8 @@ router.delete(
     if (!["OWNER", "ADMIN"].includes(req.membership.role) && !isTeamLead)
       return res.status(403).json({
         success: false,
-        message: "Only workspace admins or the assigned team lead can delete tasks",
+        message:
+          "Only workspace admins or the assigned team lead can delete tasks",
       });
     emitTaskEvent(req, "task.deleted", {
       _id: req.task._id,

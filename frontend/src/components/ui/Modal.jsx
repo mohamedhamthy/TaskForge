@@ -7,11 +7,7 @@ export function ModalHeader({ label, title, onClose }) {
         <p className="modal-eyebrow">{label}</p>
         <h2>{title}</h2>
       </div>
-      <button
-        type="button"
-        className="modal-close"
-        onClick={onClose}
-      >
+      <button type="button" className="modal-close" onClick={onClose}>
         ×
       </button>
     </div>

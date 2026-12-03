@@ -98,7 +98,8 @@ router.patch(
     if (!["OWNER", "ADMIN"].includes(req.membership.role))
       return res.status(403).json({
         success: false,
-        message: "Only workspace owners and admins can update workspace settings",
+        message:
+          "Only workspace owners and admins can update workspace settings",
       });
     Object.assign(req.team, req.body);
     await req.team.save();
@@ -131,15 +132,17 @@ router.post(
   "/:teamId/members",
   loadTeamMembership,
   validate(
-    z.object({
-      name: z.string().trim().min(2).max(80).optional(),
-      email: z.string().email(),
-      password: passwordSchema.optional(),
-      role: z.enum(["ADMIN", "TEAM_LEAD", "MEMBER"]).default("MEMBER"),
-    }).transform((values) => ({
-      ...values,
-      email: values.email.toLowerCase(),
-    })),
+    z
+      .object({
+        name: z.string().trim().min(2).max(80).optional(),
+        email: z.string().email(),
+        password: passwordSchema.optional(),
+        role: z.enum(["ADMIN", "TEAM_LEAD", "MEMBER"]).default("MEMBER"),
+      })
+      .transform((values) => ({
+        ...values,
+        email: values.email.toLowerCase(),
+      })),
   ),
   asyncHandler(async (req, res) => {
     if (!["OWNER", "ADMIN"].includes(req.membership.role))

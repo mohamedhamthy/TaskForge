@@ -43,8 +43,10 @@ router.get(
       )
       .map((team) => team._id);
     const [ledTeamIds, projectIds, workspaceProjectIds] = await Promise.all([
-      WorkspaceTeam.find({ workspace: { $in: teamIds }, lead: req.user._id })
-        .distinct("_id"),
+      WorkspaceTeam.find({
+        workspace: { $in: teamIds },
+        lead: req.user._id,
+      }).distinct("_id"),
       Project.find({
         team: { $in: teamIds },
         $or: [{ members: req.user._id }, { teamLeads: req.user._id }],
@@ -130,13 +132,15 @@ router.post(
   loadProjectAccess,
   requireProjectAccess,
   validate(
-    z.object({
-      email: z.string().email(),
-      role: z.enum(["MEMBER", "TEAM_LEAD"]).default("MEMBER"),
-    }).transform((values) => ({
-      ...values,
-      email: values.email.toLowerCase(),
-    })),
+    z
+      .object({
+        email: z.string().email(),
+        role: z.enum(["MEMBER", "TEAM_LEAD"]).default("MEMBER"),
+      })
+      .transform((values) => ({
+        ...values,
+        email: values.email.toLowerCase(),
+      })),
   ),
   asyncHandler(async (req, res) => {
     if (!["OWNER", "ADMIN"].includes(req.membership.role))
