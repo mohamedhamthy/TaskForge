@@ -19,15 +19,16 @@
 
 ## Pages and components exercised
 
-- Login, registration, email verification, and verification prompt
+- Login and registration
 - Dashboard in board and list views; primary navigation/sidebar
 - Calendar month, agenda, and week views
 - Create-task dialog and task details
 - Notifications, workspace team management, team members, and activity dialogs
 - Profile menu and settings
+- First-login User Guide, step navigation, skip/finish, Settings reopen, and persisted-state behavior (mocked API)
 - Header navigation, notification, profile, and task-detail close touch targets
 
-The Playwright tests exercise the listed flows at all eight sizes, except task dialogs/details, which are checked at all eight sizes as well. Assertions cover document horizontal overflow, visible controls, and viewport bounds for dialogs and popovers. Touch target checks require at least 40 × 40 CSS pixels for the checked controls.
+The standalone Playwright tests exercise the listed responsive flows at all eight sizes. Assertions cover document horizontal overflow, visible controls, and viewport bounds for dialogs and popovers. Touch target checks require at least 40 × 40 CSS pixels for the checked existing controls; guide actions use at least 44px button height.
 
 ## Problems found and fixes
 
@@ -37,8 +38,8 @@ The Playwright tests exercise the listed flows at all eight sizes, except task d
 
 ## Evidence and validation
 
-- Responsive Playwright suite: **6 passed**. It uses mocked API responses and a standalone Vite server; it does not require MongoDB.
-- Screenshots: **136 PNGs**, saved under `frontend/test-results/responsive-audit/`, organized by test and viewport. This directory is Git-ignored.
+- Responsive Playwright suite: **10 passed**. It uses mocked API responses and a standalone Vite server; it does not require MongoDB.
+- Screenshots: **128 PNGs**, saved under `frontend/test-results/responsive-audit/`, organized by test and viewport. This directory is Git-ignored.
 - Browser console and uncaught page-error assertions passed in the interactive test flows. Expected socket connection errors are filtered because the standalone UI test does not run the backend.
 - Frontend lint (`npm run lint`): **passed**.
 - Production build (`VITE_API_URL=https://api.taskforge.example/api npm run build`): **passed**.

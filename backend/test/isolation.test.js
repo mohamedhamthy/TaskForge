@@ -225,6 +225,26 @@ test(
     assert.equal(userALogin.response.status, 200);
     assert.equal(userALogin.payload.message, "Login Successful!");
     const tokenA = userALogin.payload.data.token;
+    assert.equal(
+      userALogin.payload.data.user.onboardingGuideCompletedAt,
+      null,
+    );
+    const userAGuideCompletion = await request("/auth/guide-complete", {
+      method: "POST",
+      token: tokenA,
+    });
+    assert.equal(userAGuideCompletion.response.status, 200);
+    assert.ok(userAGuideCompletion.payload.data.user.onboardingGuideCompletedAt);
+    const userAMe = await request("/auth/me", { token: tokenA });
+    assert.equal(
+      userAMe.payload.data.user.onboardingGuideCompletedAt,
+      userAGuideCompletion.payload.data.user.onboardingGuideCompletedAt,
+    );
+    const unauthenticatedGuideCompletion = await request(
+      "/auth/guide-complete",
+      { method: "POST" },
+    );
+    assert.equal(unauthenticatedGuideCompletion.response.status, 401);
 
     const newUserRegistration = await register(
       "New User",
@@ -235,10 +255,16 @@ test(
       newUserRegistration.payload.data.user.email,
       "new-user@example.com",
     );
+    assert.equal(
+      newUserRegistration.payload.data.user.onboardingGuideCompletedAt,
+      null,
+    );
     const newUserLogin = await login("new-user@example.com");
     assert.equal(newUserLogin.response.status, 200);
     assert.equal(newUserLogin.payload.data.user.email, "new-user@example.com");
     const newUserToken = newUserLogin.payload.data.token;
+    const newUserMe = await request("/auth/me", { token: newUserToken });
+    assert.equal(newUserMe.payload.data.user.onboardingGuideCompletedAt, null);
     const newUserApiAccess = await request("/teams", { token: newUserToken });
     assert.equal(newUserApiAccess.response.status, 200);
     const newUserSocket = await connectSocket(newUserToken);

@@ -16,6 +16,7 @@ import Header from "./components/Header";
 import Sidebar from "./components/Sidebar";
 import TeamPermissions from "./components/TeamPermissions";
 import TaskDetailsModal from "./components/TaskDetailsModal";
+import UserGuide from "./components/UserGuide";
 import DashboardInsights from "./components/dashboard/DashboardInsights";
 import PasswordSettings from "./components/settings/PasswordSettings";
 import ReviewWorkflowPanel from "./components/ReviewWorkflowPanel";
@@ -183,7 +184,12 @@ function WorkspaceLoader() {
 }
 
 function WorkspaceApp({ user }) {
-  const { logout, successMessage, clearSuccessMessage } = useAuthStore();
+  const {
+    logout,
+    completeGuide,
+    successMessage,
+    clearSuccessMessage,
+  } = useAuthStore();
   const [tasks, setTasks] = useState([]);
   const [taskPagination, setTaskPagination] = useState({
     page: 0,
@@ -246,6 +252,8 @@ function WorkspaceApp({ user }) {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("MEMBER");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [manuallyOpenGuide, setManuallyOpenGuide] = useState(false);
+  const [guideDismissed, setGuideDismissed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
   const [taskComments, setTaskComments] = useState([]);
@@ -650,6 +658,16 @@ function WorkspaceApp({ user }) {
       : null);
   const mustChangePassword = Boolean(user?.mustChangePassword);
   const shouldShowSettings = settingsOpen || mustChangePassword;
+  const guideOpen =
+    manuallyOpenGuide ||
+    (!mustChangePassword &&
+      !user.onboardingGuideCompletedAt &&
+      !guideDismissed);
+  const handleGuideComplete = async () => {
+    await completeGuide();
+    setManuallyOpenGuide(false);
+    setGuideDismissed(true);
+  };
 
   const visibleTasks = useMemo(
     () =>
@@ -1374,6 +1392,23 @@ function WorkspaceApp({ user }) {
                 </div>
               </div>
               <PasswordSettings />
+              {!mustChangePassword && (
+                <section className="mb-5 border-t border-line pt-5 dark:border-line">
+                  <h3 className="m-0 font-display text-base font-semibold text-ink">
+                    TaskForge user guide
+                  </h3>
+                  <p className="mb-4 mt-1.5 text-sm text-muted">
+                    Take a quick tour of the tools available in your workspace.
+                  </p>
+                  <button
+                    type="button"
+                    className="min-h-11 rounded-lg border border-line bg-paper px-4 py-2.5 text-sm font-semibold text-ink hover:border-coral dark:border-line dark:bg-paper"
+                    onClick={() => setManuallyOpenGuide(true)}
+                  >
+                    Open user guide
+                  </button>
+                </section>
+              )}
               <button
                 className="action-button [color:#fff] bg-navy [box-shadow:0_4px_10px_rgba(36,_44,_61,_0.17)] [margin-top:4px]"
                 onClick={logout}
@@ -1911,6 +1946,12 @@ function WorkspaceApp({ user }) {
           </a>
         </footer>
       </main>
+      {guideOpen && (
+        <UserGuide
+          onComplete={handleGuideComplete}
+          onSkip={handleGuideComplete}
+        />
+      )}
     </div>
   );
 }

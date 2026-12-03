@@ -55,6 +55,7 @@ export const api = {
     }),
   logout: () => request("/auth/logout", { method: "POST" }),
   me: () => request("/auth/me"),
+  completeGuide: () => request("/auth/guide-complete", { method: "POST" }),
   changePassword: (data) =>
     request("/auth/change-password", {
       method: "POST",

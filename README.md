@@ -9,6 +9,8 @@ TaskForge is a team task and project management application. The repository cont
 - Task comments, notifications, and project activity history
 - Role-aware access for owners, admins, team leads, and members
 - Live Socket.IO updates
+- A responsive first-login guide that can be reopened from Settings
+- Direct email-and-password sign-in after registration; email addresses are not verified
 
 ## Project layout
 
@@ -153,6 +155,8 @@ Run commands from the corresponding app directory:
 | `frontend` | `npm run build` | Create a production build in `frontend/dist` |
 | `frontend` | `npm run preview` | Preview the production build locally |
 | `frontend` | `npm run lint` | Run ESLint |
+| `frontend` | `npm run test:e2e` | Run MongoDB-backed Playwright workflows |
+| `frontend` | `npm run test:e2e -- --config playwright.responsive.config.js` | Run API-mocked responsive UI checks |
 
 There is no root-level application start script; install and run each app separately.
 
@@ -197,6 +201,7 @@ Generate public domains for both services, set the frontend variable before its 
 - **Frontend cannot reach the API:** Confirm the backend is running and `VITE_API_URL` points to its `/api` endpoint. Restart Vite after changing a frontend `.env` file.
 - **Production frontend build fails:** Set `VITE_API_URL` in the Railway frontend service before building.
 - **CORS error:** Make sure the frontend's exact origin (including hostname and port) is included in `CLIENT_ORIGIN`. Development defaults allow `localhost` and `127.0.0.1` on port `5173`; set other development ports explicitly. Production requires an explicit HTTPS origin.
+- **Port already in use:** Stop the other process using the port or change the backend `PORT`. If changing the backend port, update the frontend API and Socket.IO URLs too.
 
 ## Browser tests
 
@@ -207,7 +212,14 @@ npm run test:e2e
 ```
 
 The suite launches local API and Vite servers, creates a uniquely named test database, and removes only that database after the run. Install the Chromium browser once with `npx playwright install chromium`.
-- **Port already in use:** Stop the other process using the port or change the backend `PORT`. If changing the backend port, update the frontend API and Socket.IO URLs too.
+
+For responsive checks that do not require MongoDB, run this from `frontend`:
+
+```powershell
+npm run test:e2e -- --config playwright.responsive.config.js
+```
+
+This standalone suite uses mocked API responses, checks the guide and major UI flows at all eight audit viewports, and saves screenshots under `frontend/test-results/responsive-audit/`.
 
 ## More information
 

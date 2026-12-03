@@ -4,7 +4,7 @@
 
 The workspace contains a React/Vite frontend and an Express/Mongoose API, with MongoDB persistence and Socket.IO updates. I inventoried the frontend and backend source, routes, models, configuration, dependency manifests, documentation, CI, and tests. The original inventory counted 53 router handlers plus two health endpoints (55 HTTP endpoints); subsequent remediation added/adjusted routes.
 
-**Current outcome:** The original audit findings below are retained as a historical baseline. The security, frontend, performance, CRUD, and browser-test remediations are now implemented and validated as recorded in the remediation ledger. The review-authorization SEC-01 and dependency SEC-05 fixes were preserved.
+**Current outcome:** The findings below preserve the original audit as a historical baseline. Later user-directed changes removed mandatory email verification and added per-user onboarding persistence; those changes supersede older statements about verification. The current cleanup, test evidence, and release status are recorded in the final follow-up section.
 
 The counts below group functionality into 20 feature areas. “Working” means the backend behavior was exercised by automated tests; it does not mean the complete browser workflow was end-to-end tested.
 
@@ -29,7 +29,7 @@ The critical dependency advisory is not counted as a confirmed production vulner
 
 | Area | Implementation |
 | --- | --- |
-| Frontend | React 19, Vite, Tailwind CSS, Zustand, date-fns, dnd-kit, Recharts |
+| Frontend | React 19, Vite, Tailwind CSS, Zustand, date-fns, Lucide React, Socket.IO client |
 | API | Node.js/Express 5, Zod request validation, JWT authentication, bcryptjs password hashes |
 | Persistence | MongoDB/Mongoose; Docker Compose supports local MongoDB |
 | Realtime | Socket.IO with authenticated and authorized team/project/task rooms |
@@ -64,7 +64,9 @@ Main workflows mapped: account registration and login; workspace creation and me
 | Project/task editing and deletion UI | Partially working | Backend capabilities are not consistently surfaced in the frontend |
 | Search, profile/settings, responsive/accessibility behavior | Not verified | No TaskForge browser suite or comprehensive manual device/keyboard run |
 
-## Validation performed
+## Validation performed (historical snapshot)
+
+These results belong to the earlier security/remediation audit. They are not results of the current cleanup; the latest validation and limitations are recorded in the final follow-up section below.
 
 | Check | Result |
 | --- | --- |
@@ -112,8 +114,10 @@ The final backend test was rerun by itself after an initial concurrent run excee
 
 ### SEC-04 — Medium: Registration does not verify control of the email address
 
+- **Historical finding:** The mandatory verification workflow was subsequently removed at the user's request; it is not an implemented control or a current product requirement.
 - **Location:** [`auth.js:18`](backend/src/routes/auth.js#L18), [`auth.js:66`](backend/src/routes/auth.js#L66), [`User.js:4`](backend/src/models/User.js#L4).
 - **Problem:** Registration accepts a syntactically valid email and immediately issues an authenticated session; the user schema has no verified-email state. Workspace membership and project invitations use email as the identity lookup.
+- **Current disposition:** This remains an accepted identity-trust risk: registration does not establish email ownership, and inviters must ensure that invitation addresses are correct. Password hashing, JWT authentication, and authorization remain in place.
 - **Root cause:** Email ownership is not established before the account can be used as an identity in team workflows.
 - **Reproduce:** Register using an address not controlled by the registrant. Registration returns a session immediately, and administrators can later add an account by matching that address.
 - **Recommended fix:** Add an email-verification flow before allowing email-based invitations or other identity-sensitive actions. If verification is intentionally out of scope, document the trust model and avoid implying that an email address is verified.
@@ -256,9 +260,9 @@ The final backend test was rerun by itself after an initial concurrent run excee
 | SEC-01 | Preserved; verified | Current reviewer authorization is rechecked in both review actions; demotion clears stale project-lead references. Backend regression checks cover approval and request-changes denial (HTTP 403). |
 | SEC-02 | Fixed; verified | Project access now follows the existing product's member-scoped workflow: workspace owners/admins retain access; project members, assigned users, and appropriately scoped team leads retain intended access. Project, task, comment, activity, and Socket.IO checks use the corresponding role/task authorization. Unauthorized project and workspace-task API calls return 403; room access is checked before joining. |
 | SEC-03 | Fixed; verified | Shared strong password validation is reused for admin-created accounts. Temporary credentials require a password change before normal authenticated workflows. Backend tests cover weak-password rejection and the forced-change gate. |
-| SEC-04 | Implemented; automated paths verified | Email verification uses expiring, single-use tokens; unverified accounts are restricted from protected email-identity workflows and Socket.IO. SMTP delivery errors are handled without logging verification tokens. Backend tests exercise token validity, expiry/reuse, and delivery failure handling. Actual external SMTP delivery remains unverified. |
+| SEC-04 | Intentionally accepted per product requirement | Mandatory email verification was removed. Registration allows direct email/password login; no verification route or verified-email state is claimed. Email ownership remains unverified, especially for email-targeted invitations. |
 | SEC-05 | Fixed; verified | Compatible dependency updates and lockfile overrides are recorded above. Both projects' full and production-only audits report zero vulnerabilities after clean installs. |
-| SEC-06 | Fixed; verified | Login, registration, and verification-resend routes have dedicated limits; general API limiting remains. Login limits unsuccessful attempts to reduce lockout abuse; forwarded client IPs are trusted only when explicit `TRUSTED_PROXIES` configuration is provided. Backend tests cover throttling and proxy behavior. |
+| SEC-06 | Fixed; verified | Login and registration have dedicated limits; no verification-resend endpoint remains. General API limiting remains. Login limits unsuccessful attempts to reduce lockout abuse; forwarded client IPs are trusted only when explicit `TRUSTED_PROXIES` configuration is provided. Backend tests cover throttling and proxy behavior. |
 | BUG-01–BUG-06 | Fixed; browser verified | Workspace task state is preserved; authorized realtime rooms and comment refresh are managed; Board/List and project navigation work; Agenda filters month/week; owners/admins can manage teams; reviewer controls match backend roles. Browser tests exercise these flows. |
 | BUG-07–BUG-08 | Fixed; verified | Development CORS defaults and documentation agree on `localhost:5173` and `127.0.0.1:5173`; production requires explicit origins. Browser network errors now provide actionable API/CORS guidance. |
 | QA-02 | Fixed; browser verified | Permission-aware project edit/delete, task edit/delete, and comment deletion controls include confirmation and operation states. CRUD workflows are exercised by Playwright. |
@@ -268,7 +272,7 @@ The final backend test was rerun by itself after an initial concurrent run excee
 
 ### Browser coverage executed
 
-The local suite has 12 passing tests across desktop Chromium and mobile Chrome: registration/email-verification gate/logout; responsive navigation/dialogs; workspace creation; team management; project and task creation, assignment, editing, deletion, and status changes; invitations; Board/List, search, month/week Agenda navigation; review approval/request-changes; realtime comments and comment deletion; cross-project API denial; member-role UI restrictions; and profile/settings. Test data uses dedicated users/workspaces and an isolated database. CI runs the suite without visiting external websites.
+The previously recorded 12-test full Playwright result is historical and predates the later email-verification removal and onboarding feature. It must not be read as a current full-suite pass; the latest responsive suite and current MongoDB limitation are recorded in the follow-up section below.
 
 ### Files changed for remediation
 
@@ -276,21 +280,21 @@ The local suite has 12 passing tests across desktop Chromium and mobile Chrome: 
 - **Frontend:** `frontend/package.json`, `frontend/package-lock.json`, `frontend/src/App.jsx`, `frontend/src/components/AuthScreen.jsx`, `frontend/src/components/EmailVerification.jsx`, `frontend/src/components/ReviewWorkflowPanel.jsx`, `frontend/src/components/Sidebar.jsx`, `frontend/src/components/TaskDetailsModal.jsx`, `frontend/src/components/WorkspaceModals.jsx`, `frontend/src/components/calendar/TaskCalendar.jsx`, `frontend/src/components/dashboard/TaskList.jsx`, `frontend/src/services/api.js`, `frontend/src/index.css`, and `frontend/src/main.jsx`.
 - **Browser tests, CI, and docs:** `.github/workflows/playwright.yml`, new `frontend/playwright.config.js`, `frontend/tests/auth.spec.js`, `frontend/tests/responsive.spec.js`, `frontend/tests/workspace.spec.js`, `README.md`, `backend/README.md`, and this report. The obsolete root Playwright example configuration/test were removed and replaced with the local suite.
 
-The worktree also contained pre-existing user edits. Those were preserved, including edits to `frontend/index.html` and `frontend/src/components/Header.jsx`, and the pre-existing deletion of `frontend/src/components/ThemeToggle.jsx`; this report does not attribute those unrelated changes to the remediation.
+The worktree also contained pre-existing user edits. Those were preserved, including edits to `frontend/index.html` and `frontend/src/components/Header.jsx`, and the pre-existing deletion of `frontend/src/components/ThemeToggle.jsx`; this report does not attribute those unrelated changes to the remediation. This file inventory is historical: the email-verification files listed above were later removed at the user's direction.
 
 ### Remaining issues and manual verification
 
 - No known unresolved critical/high security finding remains from this audit. This is not a third-party penetration test or a guarantee against undiscovered vulnerabilities.
 - Verify production SMTP credentials, sender/domain configuration, delivery/retry behavior, and inbox delivery. Production startup now requires SMTP host/from configuration.
 - Exercise keyboard-only navigation, visible focus, screen-reader labels, tablet layouts, and remaining empty/loading/error states with supported browsers and assistive technology; the automated responsive tests cover desktop/mobile smoke flows, not a complete accessibility certification.
-- Validate the deployed HTTPS origin allowlist, trusted proxy addresses, rate-limit behavior behind the production proxy, email verification links, and database/index creation in the target environment.
+- Validate the deployed HTTPS origin allowlist, trusted proxy addresses, rate-limit behavior behind the production proxy, workspace-invitation email delivery/links, and database/index creation in the target environment.
 - The new browser suite tests key workflows but does not exhaust every role/action permutation or every browser/device combination. Backend tests provide additional API and authorization coverage.
 
 ### Production deployment checklist
 
 1. Use Node 24.x and deploy only from lockfiles with `npm ci`; retain the zero-finding full and production audit checks in release CI.
 2. Set a unique high-entropy `JWT_SECRET` outside source control and configure production `CLIENT_ORIGIN` as an explicit HTTPS-origin allowlist.
-3. Configure `SMTP_HOST`, `SMTP_FROM`, provider credentials, and verified sender/domain records; confirm verification delivery before opening registration.
+3. Configure `SMTP_HOST`, `SMTP_FROM`, provider credentials, and sender/domain records for workspace invitations; verify invitation delivery or deliberately rely on sharing invite links.
 4. Set `TRUSTED_PROXIES` only to actual proxy addresses/CIDRs used by the deployment; do not trust arbitrary forwarded headers.
 5. Restrict MongoDB network access, enable backups/restore checks, and confirm the activity indexes are present after deployment.
 6. Run backend tests, frontend lint/build, all dependency audits, and the isolated Playwright suite in CI before release; monitor authentication throttling and email-delivery failures without logging secrets or verification tokens.
@@ -303,7 +307,7 @@ The worktree also contained pre-existing user edits. Those were preserved, inclu
 
 ## Scope and confidentiality notes
 
-The original audit was read-only; subsequent user-authorized remediation changed the files listed above. Existing user modifications were preserved. Local environment configuration, secret values, and verification tokens are intentionally excluded from this report. Test results are limited to commands and environments explicitly recorded here.
+The original audit was read-only; subsequent user-authorized remediation changed the files listed above. Existing user modifications were preserved. Local environment configuration and secret values are intentionally excluded from this report. Test results are limited to commands and environments explicitly recorded here.
 
 ## AI Actions & Implementation History — 2026-12-03 follow-up
 
@@ -424,3 +428,68 @@ Recheck the complete workspace, run executable validations, inspect Git state, a
 - **Functional:** the realtime project-member fix is source-implemented but not database/browser-test verified in this environment.
 - **Cleanup:** no safe, confirmed deletions or dependency removals were made.
 - **Push status:** do not consider database/Playwright verification complete until MongoDB is available and suites run successfully.
+
+## Current cleanup and release audit
+
+This section supersedes earlier cleanup and test status above. Existing worktree edits for email-verification removal, onboarding, workspace creation, authorization, performance, and responsive UI were preserved. No files were staged, committed, or pushed.
+
+### Cleanup completed
+
+| Change | Files / packages | Reason |
+| --- | --- | --- |
+| Deleted unused UI components | `frontend/src/components/ui/IconButton.jsx`, `Input.jsx`, `Tooltip.jsx` | No imports or other repository references were found. |
+| Deleted obsolete migration script | `frontend/scripts/migrate-to-tailwind.mjs` | Not invoked by scripts/configuration and references CSS files that no longer exist. |
+| Deleted unused asset | `frontend/public/icons.svg` | No references found in application, tests, or configuration. |
+| Removed confirmed-unused dependencies | `@dnd-kit/core`, `@dnd-kit/sortable`, `@tanstack/react-query`, `react-hook-form`, `react-router-dom`, `recharts`, `postcss-selector-parser` | No application, test, or configuration usage found; manifests and lockfile updated together. |
+| Adjusted onboarding-related test setup | `backend/playwrightSetup.js`, `frontend/tests/auth.spec.js` | Generic seeded accounts start past onboarding; registration coverage checks and skips the first-login guide. |
+
+No test file or test configuration was deleted. Existing backend and Playwright tests, CI workflows, `.vscode` content, and deployment-related files were retained. In particular, `frontend/server.js` was retained despite no tracked references because it may be an alternate deployment entry point; the existing deletion of `frontend/src/components/ThemeToggle.jsx` was not reversed. Generated build output and responsive screenshots remain ignored artifacts.
+
+### Reviewed candidates retained
+
+| File / group | Reason retained |
+| --- | --- |
+| `frontend/server.js` | No tracked references were found, but it may be an alternate deployment entry point; uncertain-use files were kept. |
+| `.github/workflows/playwright.yml`, `frontend/playwright.config.js`, `frontend/playwright.responsive.config.js`, and the Playwright specs | CI/browser validation configuration and valuable integration/responsive coverage. |
+| `backend/test/isolation.test.js` | Valuable backend authorization and isolation regression coverage; it was not removed because MongoDB was unavailable. |
+| `frontend/src/tailwindStyles.js` | Shared dynamic Tailwind-class helper imported by multiple components. |
+| Dashboard/calendar components, including `TaskList.jsx`, `TaskBoard.jsx`, and `TaskCalendar.jsx` | Imported by the application and used by existing UI workflows. |
+| `frontend/public/favicon.svg` | Referenced by the frontend document. |
+| `frontend/dist/`, root `dist/`, `node_modules/`, and responsive screenshots | Ignored build, dependency, and test-evidence outputs; left in place rather than destructively cleaned. |
+| `backend/.env` | Local ignored configuration; preserved without reading its contents. |
+| Existing `frontend/index.html`, `frontend/src/components/Header.jsx`, and the deletion of `ThemeToggle.jsx` | Existing user work was preserved and not overwritten or restored. |
+
+### Documentation updated
+
+- `README.md` and `backend/README.md`: setup, direct login, onboarding persistence, and test commands.
+- `RESPONSIVE_AUDIT_REPORT.md`: current viewport coverage, responsive findings, screenshots, and limitations.
+- `AUDIT_REPORT.md`: this cleanup inventory and current evidence, while keeping older audit results explicitly historical.
+
+### Current validation results
+
+| Check | Result |
+| --- | --- |
+| Frontend `npm ci` | Passed earlier in this cleanup; local Node 22 emitted the manifest's Node 24 engine warning. |
+| Frontend lint | Passed under Node 22 and Node 24. |
+| Frontend production build | Passed under Node 22 and Node 24 with `VITE_API_URL` set to an HTTPS placeholder. |
+| Standalone responsive Playwright suite | **10 passed**; mocked API, Chromium, all eight requested viewports. |
+| Screenshot evidence | **128 PNGs** under ignored `frontend/test-results/responsive-audit/`. |
+| Backend JavaScript syntax | `node --check` passed for 29 JavaScript files under `backend/src` and `backend/test`. |
+| Backend and frontend full/production `npm audit` | **0 vulnerabilities** in both modes (run after dependency cleanup). |
+| `git diff --check` | Passed; Git emitted only line-ending conversion warnings. |
+| Backend `npm test` | **Blocked** before assertions: MongoDB refused the connection at `127.0.0.1:27017`. |
+| Full frontend `npm run test:e2e` | **Blocked** because its backend/test database requires MongoDB at `127.0.0.1:27017`. |
+| Backend `npm ci` | Not rerun in this cleanup; backend dependency manifests were unchanged. |
+
+The responsive suite verifies mocked registration/direct login, workspace creation, onboarding navigation and persistence behavior, and major dashboard, calendar, task, team, notification, profile, and settings UI flows. It checks overflow and viewport bounds at 320×568, 375×667, 430×932, 768×1024, 1024×768, 1366×768, 1440×900, and 1920×1080. It does not prove real API persistence, MongoDB-backed authorization, realtime behavior, or end-to-end authentication.
+
+### Hygiene and remaining limitations
+
+- No tracked `.env` file was found; only the checked-in `.env.example` templates are tracked. The local `backend/.env` is ignored by `backend/.gitignore`; its contents were not read or included in this report.
+- `git diff --check` passed. No `node_modules` or build output was intentionally added to version control.
+- The standalone suite ran in Chromium only. Manual keyboard/screen-reader checks, other browser engines, and every data/role state remain unverified.
+- MongoDB-backed backend and full browser suites must be run in an environment with MongoDB before full-stack release sign-off. Docker was unavailable during the earlier attempt to start the database.
+
+### Current readiness
+
+**NOT READY for full release sign-off.** Source hygiene, responsive UI tests, lint, build, and dependency audits passed; database-backed backend and full Playwright verification remain blocked by unavailable MongoDB. This status does not mean the checked responsive UI has a known blocking defect.

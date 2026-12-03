@@ -27,7 +27,7 @@ export async function requireAuth(req, res, next) {
       .json({ success: false, message: "Invalid or expired token" });
 
   req.user = await User.findById(payload.userId).select(
-    "_id name email avatar tokenVersion mustChangePassword",
+    "_id name email avatar tokenVersion mustChangePassword onboardingGuideCompletedAt",
   );
   if (!req.user)
     return res

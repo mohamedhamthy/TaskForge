@@ -54,6 +54,7 @@ const safeUser = (user) => ({
   email: user.email,
   avatar: user.avatar,
   mustChangePassword: user.mustChangePassword,
+  onboardingGuideCompletedAt: user.onboardingGuideCompletedAt,
 });
 
 router.post(
@@ -129,6 +130,17 @@ router.post(
 
 router.get("/me", requireAuth, (req, res) =>
   res.json({ success: true, data: { user: safeUser(req.user) } }),
+);
+router.post(
+  "/guide-complete",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    if (!req.user.onboardingGuideCompletedAt) {
+      req.user.onboardingGuideCompletedAt = new Date();
+      await req.user.save();
+    }
+    res.json({ success: true, data: { user: safeUser(req.user) } });
+  }),
 );
 router.post(
   "/logout",
