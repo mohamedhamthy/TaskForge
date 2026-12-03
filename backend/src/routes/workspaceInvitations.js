@@ -126,8 +126,17 @@ router.post(
       });
     } catch (error) {
       console.error("Workspace invitation email failed:", error.name);
-      delivery = { sent: false, reason: "Email delivery failed" };
+      delivery = {
+        sent: false,
+        reason:
+          error instanceof Error && error.message.startsWith("SMTP_")
+            ? error.message
+            : "Email delivery failed",
+      };
     }
+    const emailError = delivery.sent
+      ? null
+      : delivery.reason || "Email delivery failed";
 
     if (existingAccount) {
       const notification = await Notification.create({
@@ -147,7 +156,7 @@ router.post(
       success: true,
       message: delivery.sent
         ? "Invitation email sent"
-        : "Invitation created; share the secure link with the invitee",
+        : `Invitation created, but email was not sent: ${emailError}. Share the secure link with the invitee.`,
       data: {
         id: invitation._id,
         email: invitation.email,
@@ -156,6 +165,7 @@ router.post(
         expiresAt: invitation.expiresAt,
         invitationUrl,
         emailSent: delivery.sent,
+        emailError,
       },
     });
   }),

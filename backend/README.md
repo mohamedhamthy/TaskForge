@@ -28,7 +28,7 @@ Edit `backend\.env` before starting the API:
 | `CLIENT_ORIGIN` | Production required | Comma-separated exact frontend origins; locally defaults to `http://localhost:5173` and `http://127.0.0.1:5173` |
 | `TRUSTED_PROXIES` | No | Comma-separated trusted proxy IPs/CIDRs used to determine client IPs; unset means proxy headers are ignored |
 | `FRONTEND_URL` | No | Frontend URL used to create workspace invitation links |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Production required | SMTP delivery for workspace-invitation emails |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | No | Optional SMTP delivery for workspace-invitation emails; without SMTP, invitations include a secure share link and an `emailError` |
 | `NODE_ENV` | No | Defaults to `development`; set to `production` when deployed |
 
 Never commit `.env` or use development secrets in production. For local MongoDB with Docker Desktop, start the container from the repository root:
@@ -58,7 +58,7 @@ Set these Railway variables:
 - `JWT_SECRET` to a unique random value of at least 32 characters
 - `CLIENT_ORIGIN` to the deployed frontend's HTTPS origin, without a path. Multiple production or preview domains can be comma-separated.
 - `FRONTEND_URL` to the deployed frontend URL so invitation links point to the correct site.
-- Optional SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) if invitation emails should be delivered automatically. Without SMTP, the API returns a secure link for an administrator to share.
+- Optional SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) if invitation emails should be delivered automatically. Without SMTP, the API starts normally and returns a secure link with `emailSent: false` and a clear `emailError`.
 
 Generate a secret locally with Node.js and add the output directly to Railway's backend variables:
 

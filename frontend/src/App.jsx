@@ -251,6 +251,7 @@ function WorkspaceApp({ user }) {
   const [workspaceInviteRole, setWorkspaceInviteRole] = useState("MEMBER");
   const [workspaceInviteUrl, setWorkspaceInviteUrl] = useState("");
   const [workspaceInviteEmailSent, setWorkspaceInviteEmailSent] = useState(false);
+  const [workspaceInviteEmailError, setWorkspaceInviteEmailError] = useState("");
   const [workspaceInviteCopied, setWorkspaceInviteCopied] = useState(false);
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -953,13 +954,14 @@ function WorkspaceApp({ user }) {
       });
       setWorkspaceInviteUrl(response.data.invitationUrl);
       setWorkspaceInviteEmailSent(response.data.emailSent);
+      setWorkspaceInviteEmailError(response.data.emailError || "");
       setWorkspaceInviteCopied(false);
       setWorkspaceError("");
       setToast({
         type: "success",
         message: response.data.emailSent
           ? "Invitation email sent."
-          : "Invitation created. Copy the secure link to share.",
+          : `Invitation created, but email was not sent: ${response.data.emailError || "SMTP is not configured"}. Copy the secure link to share.`,
       });
     } catch (error) {
       setWorkspaceError(error.message);
@@ -1792,15 +1794,18 @@ function WorkspaceApp({ user }) {
                   setEmail={(value) => {
                     setWorkspaceInviteEmail(value);
                     setWorkspaceInviteUrl("");
+                    setWorkspaceInviteEmailError("");
                   }}
                   role={workspaceInviteRole}
                   setRole={(value) => {
                     setWorkspaceInviteRole(value);
                     setWorkspaceInviteUrl("");
+                    setWorkspaceInviteEmailError("");
                   }}
                   isOwner={isOwner}
                   invitationUrl={workspaceInviteUrl}
                   emailSent={workspaceInviteEmailSent}
+                  emailError={workspaceInviteEmailError}
                   copied={workspaceInviteCopied}
                   onCopy={copyWorkspaceInvite}
                 />

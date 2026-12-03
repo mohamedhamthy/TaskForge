@@ -81,12 +81,6 @@ const configuredOrigins = (
 if (nodeEnv === "production" && configuredOrigins.length === 0) {
   throw new Error("CLIENT_ORIGIN is required in production");
 }
-if (
-  nodeEnv === "production" &&
-  (!process.env.SMTP_HOST?.trim() || !process.env.SMTP_FROM?.trim())
-) {
-  throw new Error("SMTP_HOST and SMTP_FROM are required in production");
-}
 const allowedOrigins = new Set(configuredOrigins.map(parseClientOrigin));
 const corsOptions = {
   origin: (origin, callback) =>

@@ -261,6 +261,7 @@ export function InviteWorkspaceMemberModal({
   isOwner,
   invitationUrl,
   emailSent,
+  emailError,
   copied,
   onCopy,
 }) {
@@ -302,7 +303,9 @@ export function InviteWorkspaceMemberModal({
           aria-live="polite"
         >
           <p className="mb-2 text-sm font-medium text-ink">
-            {emailSent ? "Invitation email sent." : "Invitation created. Copy this secure link to share."}
+            {emailSent
+              ? "Invitation email sent."
+              : `Email was not sent: ${emailError || "SMTP is not configured"}. Copy this secure link to share.`}
           </p>
           <div className="flex gap-2">
             <input

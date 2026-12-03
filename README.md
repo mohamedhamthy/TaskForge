@@ -66,7 +66,7 @@ Run these commands from the repository root in PowerShell.
    | `CLIENT_ORIGIN` | Comma-separated allowed frontend origins; defaults to `http://localhost:5173,http://127.0.0.1:5173` |
    | `TRUSTED_PROXIES` | Optional comma-separated trusted proxy IPs/CIDRs; unset means forwarded IP headers are ignored |
    | `FRONTEND_URL` | Frontend URL used to build workspace invitation links |
-   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | SMTP delivery for workspace invitations; required in production |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Optional SMTP delivery for workspace invitations; without SMTP, the API returns a shareable invitation link and an email error |
    | `NODE_ENV` | Runtime environment, usually `development` locally |
 
 4. The frontend works with local API and Socket.IO URLs during development. To override them, copy the frontend example and edit the values:
