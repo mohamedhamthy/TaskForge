@@ -19,10 +19,6 @@ test("registers an account, signs in, and logs out", async ({
   await expect(
     page.getByRole("heading", { name: /Good morning, Browser/ }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Welcome to TaskForge" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Skip guide" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Open user menu" }).click();
   await page.getByRole("menuitem", { name: "Log out" }).click();

@@ -13,7 +13,6 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: { type: String, required: true, select: false },
     mustChangePassword: { type: Boolean, default: false },
-    onboardingGuideCompletedAt: { type: Date, default: null },
     avatar: { type: String, default: "" },
     tokenVersion: { type: Number, default: 0 },
   },

@@ -23,12 +23,11 @@
 - Dashboard in board and list views; primary navigation/sidebar
 - Calendar month, agenda, and week views
 - Create-task dialog and task details
-- Notifications, workspace team management, team members, and activity dialogs
+- Notifications, workspace team management, team members, and activity 
 - Profile menu and settings
-- First-login User Guide, step navigation, skip/finish, Settings reopen, and persisted-state behavior (mocked API)
 - Header navigation, notification, profile, and task-detail close touch targets
 
-The standalone Playwright tests exercise the listed responsive flows at all eight sizes. Assertions cover document horizontal overflow, visible controls, and viewport bounds for dialogs and popovers. Touch target checks require at least 40 × 40 CSS pixels for the checked existing controls; guide actions use at least 44px button height.
+The standalone Playwright tests exercise the listed responsive flows at all eight sizes. Assertions cover document horizontal overflow, visible controls, and viewport bounds for dialogs and popovers. Touch target checks require at least 40 × 40 CSS pixels for the checked existing controls.
 
 ## Problems found and fixes
 

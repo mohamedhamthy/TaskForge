@@ -441,7 +441,7 @@ This section supersedes earlier cleanup and test status above. Existing worktree
 | Deleted obsolete migration script | `frontend/scripts/migrate-to-tailwind.mjs` | Not invoked by scripts/configuration and references CSS files that no longer exist. |
 | Deleted unused asset | `frontend/public/icons.svg` | No references found in application, tests, or configuration. |
 | Removed confirmed-unused dependencies | `@dnd-kit/core`, `@dnd-kit/sortable`, `@tanstack/react-query`, `react-hook-form`, `react-router-dom`, `recharts`, `postcss-selector-parser` | No application, test, or configuration usage found; manifests and lockfile updated together. |
-| Adjusted onboarding-related test setup | `backend/playwrightSetup.js`, `frontend/tests/auth.spec.js` | Generic seeded accounts start past onboarding; registration coverage checks and skips the first-login guide. |
+| Removed the first-login User Guide | `frontend/src/App.jsx`, `frontend/src/components/UserGuide.jsx`, `frontend/src/services/api.js`, `frontend/src/store/auth.js`, `backend/src/routes/auth.js`, `backend/src/models/User.js` | Removed automatic and Settings entry points plus the now-unused completion API and user field. |
 
 No test file or test configuration was deleted. Existing backend and Playwright tests, CI workflows, `.vscode` content, and deployment-related files were retained. In particular, `frontend/server.js` was retained despite no tracked references because it may be an alternate deployment entry point; the existing deletion of `frontend/src/components/ThemeToggle.jsx` was not reversed. Generated build output and responsive screenshots remain ignored artifacts.
 

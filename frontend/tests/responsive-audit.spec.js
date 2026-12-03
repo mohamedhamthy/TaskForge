@@ -91,7 +91,6 @@ async function installApiMocks(
   {
     authenticated = true,
     hasWorkspace = true,
-    guideCompleted = true,
     userOverrides = {},
     failPasswordChange = false,
   } = {},
@@ -105,14 +104,10 @@ async function installApiMocks(
   };
   let mockTeams = hasWorkspace ? [mockWorkspace] : [];
   let accountMustChangePassword = Boolean(mockUser.mustChangePassword);
-  let guideCompletedAt = guideCompleted
-    ? "2026-01-01T00:00:00.000Z"
-    : null;
   const currentUser = (overrides = {}) => ({
     ...mockUser,
     mustChangePassword: accountMustChangePassword,
     ...overrides,
-    onboardingGuideCompletedAt: guideCompletedAt,
   });
 
   await page.route("**/api/**", async (route) => {
@@ -163,12 +158,6 @@ async function installApiMocks(
           },
         };
       }
-    } else if (
-      pathname.endsWith("/auth/guide-complete") &&
-      method === "POST"
-    ) {
-      guideCompletedAt = "2026-01-02T00:00:00.000Z";
-      payload = { success: true, data: { user: currentUser() } };
     } else if (pathname.endsWith("/auth/me")) {
       payload = {
         success: true,
@@ -271,17 +260,28 @@ test("login and registration stay within every requested viewport", async ({
 
 test("the Create menu lets a user create a workspace", async ({ page }) => {
   await installApiMocks(page, { hasWorkspace: false });
+  let createdWorkspace;
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/teams"
+    ) {
+      createdWorkspace = request.postDataJSON();
+    }
+  });
   await page.goto("/");
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("menuitem", { name: "Create workspace" }).click();
 
   const form = page.locator("form.modal-form");
   await expect(form.getByRole("heading", { name: "Create workspace" })).toBeVisible();
+  await expect(form.getByLabel("Workspace logo URL (optional)")).toHaveCount(0);
   await form.getByLabel("Workspace name").fill("New workspace");
   await form.getByRole("button", { name: "Create workspace", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /New workspace/ }),
   ).toBeVisible();
+  expect(createdWorkspace).not.toHaveProperty("logoUrl");
 });
 
 test("finishing forced account setup saves changes and reaches workspace dashboard", async ({
@@ -421,7 +421,6 @@ test("a new account can sign in directly after registration", async ({
 }) => {
   await installApiMocks(page, {
     authenticated: false,
-    guideCompleted: false,
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Register" }).click();
@@ -436,125 +435,22 @@ test("a new account can sign in directly after registration", async ({
   await expect(
     page.getByRole("heading", { name: /Good morning, Responsive/ }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Welcome to TaskForge" }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("the guide navigates, persists skip and finish, and can be reopened in Settings", async ({
-  page,
-}) => {
-  await installApiMocks(page, { guideCompleted: false });
+test("the user guide is not shown or available in Settings", async ({ page }) => {
+  await installApiMocks(page);
   await page.goto("/");
 
-  const dialog = page.getByRole("dialog");
-  const progress = page.getByRole("progressbar", { name: "Guide progress" });
-  await expect(dialog).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Welcome to TaskForge" }),
-  ).toBeVisible();
-  await expect(progress).toHaveAttribute("aria-valuenow", "1");
-  await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
-
-  await page.getByRole("button", { name: "Next" }).click();
-  await expect(progress).toHaveAttribute("aria-valuenow", "2");
-  await page.getByRole("button", { name: "Previous" }).click();
-  await expect(progress).toHaveAttribute("aria-valuenow", "1");
-  await page.getByRole("button", { name: "Skip guide" }).click();
-  await expect(dialog).toBeHidden();
-
-  await page.reload();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Open user menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Open user guide" }).click();
-  await expect(dialog).toBeVisible();
-
-  for (let step = 1; step < 8; step += 1) {
-    await page.getByRole("button", { name: "Next" }).click();
-  }
-  await expect(progress).toHaveAttribute("aria-valuenow", "8");
   await expect(
-    page.getByRole("heading", { name: "Profile and settings" }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Next" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Previous" }).click();
-  await expect(progress).toHaveAttribute("aria-valuenow", "7");
-  await page.getByRole("button", { name: "Next" }).click();
-  await page.getByRole("button", { name: "Finish guide" }).click();
-  await expect(dialog).toBeHidden();
-
-  await page.reload();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "Open user menu" }).click();
-  await page.getByRole("menuitem", { name: "Log out" }).click();
-  await expect(page.getByLabel("Email")).toBeVisible();
-  await page.getByLabel("Email").fill("qa@example.test");
-  await page.getByPlaceholder("Your password").fill("TaskForgeE2E!Password24");
-  await page.getByRole("button", { name: "Sign in" }).click();
+    page.getByRole("heading", { name: "TaskForge user guide" }),
+  ).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: /Good morning, Responsive/ }),
-  ).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-});
-
-test("the guide fits all requested viewports without page overflow", async ({
-  page,
-}, testInfo) => {
-  await installApiMocks(page, { guideCompleted: false });
-  await page.goto("/");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-
-  for (const [width, height] of viewports) {
-    await page.setViewportSize({ width, height });
-    const bounds = await dialog.boundingBox();
-    expect(bounds.x, `Guide left edge at ${width}px`).toBeGreaterThanOrEqual(0);
-    expect(bounds.y, `Guide top edge at ${height}px`).toBeGreaterThanOrEqual(0);
-    expect(
-      bounds.x + bounds.width,
-      `Guide right edge at ${width}px`,
-    ).toBeLessThanOrEqual(width + 1);
-    expect(
-      bounds.y + bounds.height,
-      `Guide bottom edge at ${height}px`,
-    ).toBeLessThanOrEqual(height + 1);
-    await expectNoPageOverflow(page, width);
-    await saveScreenshot(page, testInfo, "user-guide");
-  }
-});
-
-test("guide completion for one account does not suppress another account's guide", async ({
-  browser,
-}) => {
-  const firstContext = await browser.newContext();
-  const secondContext = await browser.newContext();
-  const firstPage = await firstContext.newPage();
-  const secondPage = await secondContext.newPage();
-  try {
-    await installApiMocks(firstPage, { guideCompleted: false });
-    await firstPage.goto("/");
-    await expect(firstPage.getByRole("dialog")).toBeVisible();
-    await firstPage.getByRole("button", { name: "Skip guide" }).click();
-    await expect(firstPage.getByRole("dialog")).toHaveCount(0);
-
-    await installApiMocks(secondPage, {
-      guideCompleted: false,
-      userOverrides: {
-        id: "bbbbbbbbbbbbbbbbbbbbbbbb",
-        name: "Second QA User",
-        email: "second@example.test",
-      },
-    });
-    await secondPage.goto("/");
-    await expect(secondPage.getByRole("dialog")).toBeVisible();
-    await expect(
-      secondPage.getByRole("heading", { name: "Welcome to TaskForge" }),
-    ).toBeVisible();
-  } finally {
-    await firstContext.close();
-    await secondContext.close();
-  }
+    page.getByRole("button", { name: "Open user guide" }),
+  ).toHaveCount(0);
 });
 
 test("dashboard, list, calendar, navigation, and account settings are responsive", async ({

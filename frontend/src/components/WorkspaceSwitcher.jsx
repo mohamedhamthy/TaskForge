@@ -19,7 +19,6 @@ export default function WorkspaceSwitcher({
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [logoUrl, setLogoUrl] = useState("");
   const [timezone, setTimezone] = useState("UTC");
   const [weekStartsOn, setWeekStartsOn] = useState("1");
   const [saving, setSaving] = useState(false);
@@ -42,7 +41,6 @@ export default function WorkspaceSwitcher({
       const workspaceData = {
         name: name.trim(),
         description: description.trim(),
-        logoUrl: logoUrl.trim(),
         settings: {
           timezone: timezone.trim(),
           weekStartsOn: Number(weekStartsOn),
@@ -55,7 +53,6 @@ export default function WorkspaceSwitcher({
       else onCreated(response.data);
       setName("");
       setDescription("");
-      setLogoUrl("");
       setTimezone("UTC");
       setWeekStartsOn("1");
       onCloseCreateWorkspace();
@@ -109,7 +106,6 @@ export default function WorkspaceSwitcher({
                 onClick={() => {
                   setName(activeTeam.name || "");
                   setDescription(activeTeam.description || "");
-                  setLogoUrl(activeTeam.logoUrl || "");
                   setTimezone(activeTeam.settings?.timezone || "UTC");
                   setWeekStartsOn(String(activeTeam.settings?.weekStartsOn ?? 1));
                   setError("");
@@ -149,7 +145,6 @@ export default function WorkspaceSwitcher({
                   setEditOpen(false);
                   setName("");
                   setDescription("");
-                  setLogoUrl("");
                   setTimezone("UTC");
                   setWeekStartsOn("1");
                   setError("");
@@ -218,16 +213,6 @@ export default function WorkspaceSwitcher({
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 placeholder="What is this workspace for?"
-              />
-            </label>
-            <label>
-              Workspace logo URL (optional)
-              <input
-                type="url"
-                maxLength="2048"
-                value={logoUrl}
-                onChange={(event) => setLogoUrl(event.target.value)}
-                placeholder="https://example.com/logo.png"
               />
             </label>
             <label>

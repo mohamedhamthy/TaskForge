@@ -86,11 +86,6 @@ export const useAuthStore = create((set) => ({
     set({ user: data.user, error: null });
   },
 
-  completeGuide: async () => {
-    const { data } = await api.completeGuide();
-    set({ user: data.user, error: null });
-  },
-
   logout: async () => {
     try {
       await api.logout();

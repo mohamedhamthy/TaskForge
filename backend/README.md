@@ -92,7 +92,6 @@ All seeded accounts use the development-only password `TeamFlow123!`:
 - Registration requires a name, unique valid email, password of at least eight characters with uppercase and lowercase letters, a number, and a special character, plus a matching confirmation.
 - Registration creates an account that can sign in immediately with its email address and password.
 - Email addresses are not verified by the application; email-based invitations therefore rely on the address supplied by the inviter.
-- The first-login User Guide's skip/completion timestamp is persisted on the authenticated user's account and can be reopened from Settings.
 - Public registration always creates an ordinary account. Roles are assigned only within a workspace; any authenticated user can create a workspace and becomes its `OWNER`.
 - Protected HTTP endpoints require the JWT returned by login or registration in the `Authorization: Bearer <token>` header.
 - Tokens expire after seven days. Logging out invalidates existing tokens for that account.
@@ -121,7 +120,6 @@ All routes below are prefixed with `/api`. Except for `GET /health`, authenticat
 | `POST` | `/auth/logout` | Invalidate the current token |
 | `GET` | `/auth/me` | Get the current account |
 | `POST` | `/auth/change-password` | Change the current account password |
-| `POST` | `/auth/guide-complete` | Persist the current user's guide completion or skip state |
 | `GET` | `/invitations/:token` | Preview a workspace invitation |
 | `POST` | `/invitations/:token/accept` | Accept an invitation using the invited email account |
 | `GET` | `/teams` | List the current user's teams |

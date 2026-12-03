@@ -7,7 +7,6 @@ import User from "./src/models/User.js";
 import WorkspaceTeam from "./src/models/WorkspaceTeam.js";
 
 const password = "TaskForgeE2E!Password24";
-const onboardingGuideCompletedAt = new Date();
 
 export default async function setupPlaywrightDatabase() {
   const uri = process.env.E2E_MONGODB_URI;
@@ -23,31 +22,26 @@ export default async function setupPlaywrightDatabase() {
         name: "TaskForge Owner",
         email: "owner@taskforge.test",
         passwordHash,
-        onboardingGuideCompletedAt,
       },
       {
         name: "TaskForge Member",
         email: "member@taskforge.test",
         passwordHash,
-        onboardingGuideCompletedAt,
       },
       {
         name: "TaskForge Lead",
         email: "lead@taskforge.test",
         passwordHash,
-        onboardingGuideCompletedAt,
       },
       {
         name: "TaskForge Outsider",
         email: "outsider@taskforge.test",
         passwordHash,
-        onboardingGuideCompletedAt,
       },
       {
         name: "TaskForge Invitee",
         email: "invitee@taskforge.test",
         passwordHash,
-        onboardingGuideCompletedAt,
       },
     ]);
 

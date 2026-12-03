@@ -9,7 +9,6 @@ TaskForge is a team task and project management application. The repository cont
 - Task comments, notifications, and project activity history
 - Role-aware access for owners, admins, team leads, and members
 - Live Socket.IO updates
-- A responsive first-login guide that can be reopened from Settings
 - Direct email-and-password sign-in after registration; email addresses are not verified
 
 ## Project layout
@@ -219,7 +218,7 @@ For responsive checks that do not require MongoDB, run this from `frontend`:
 npm run test:e2e -- --config playwright.responsive.config.js
 ```
 
-This standalone suite uses mocked API responses, checks the guide and major UI flows at all eight audit viewports, and saves screenshots under `frontend/test-results/responsive-audit/`.
+This standalone suite uses mocked API responses, checks major UI flows at all eight audit viewports, and saves screenshots under `frontend/test-results/responsive-audit/`.
 
 ## More information
 
