@@ -236,6 +236,7 @@ function WorkspaceApp({ user }) {
     role: "MEMBER",
   });
   const [workspaceInviteOpen, setWorkspaceInviteOpen] = useState(false);
+  const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(false);
   const [workspaceInviteEmail, setWorkspaceInviteEmail] = useState("");
   const [workspaceInviteRole, setWorkspaceInviteRole] = useState("MEMBER");
   const [workspaceInviteUrl, setWorkspaceInviteUrl] = useState("");
@@ -1215,6 +1216,9 @@ function WorkspaceApp({ user }) {
         canManageProjects={canManageProjects}
         canManageWorkspace={canManagePeople}
         canCreateWorkspace
+        createWorkspaceOpen={createWorkspaceOpen}
+        onOpenCreateWorkspace={() => setCreateWorkspaceOpen(true)}
+        onCloseCreateWorkspace={() => setCreateWorkspaceOpen(false)}
         visibleNavItems={visibleNavItems}
         activeNav={activeNav}
         tasks={tasks}
@@ -1497,6 +1501,14 @@ function WorkspaceApp({ user }) {
                     <p className="px-2.5 pb-1 pt-2 text-xs font-bold uppercase tracking-wider text-muted">
                       Work
                     </p>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="w-full rounded-md px-2.5 py-2 text-left text-sm text-ink hover:bg-canvas"
+                      onClick={() => setCreateWorkspaceOpen(true)}
+                    >
+                      Create workspace
+                    </button>
                     {canManageProjects && (
                       <button
                         type="button"

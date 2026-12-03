@@ -23,8 +23,8 @@ async function createProject(page, name) {
 
 test("creates a workspace and navigates to it", async ({ page }) => {
   await signIn(page);
-  await page.getByRole("button", { name: /TaskForge E2E Workspace/ }).click();
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Create workspace" }).click();
   await page.getByLabel("Workspace name").fill("Browser Created Workspace");
   await page.getByRole("button", { name: "Create workspace", exact: true }).click();
   await expect(

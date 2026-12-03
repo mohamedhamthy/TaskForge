@@ -26,6 +26,9 @@ export default function Sidebar({
   onSelectWorkspace,
   onWorkspaceCreated,
   onWorkspaceUpdated,
+  createWorkspaceOpen,
+  onOpenCreateWorkspace,
+  onCloseCreateWorkspace,
   onChangeNav,
   onCreateProject,
   onSelectProject,
@@ -55,9 +58,12 @@ export default function Sidebar({
         activeTeam={activeTeam}
         canCreateWorkspace={canCreateWorkspace}
         canManageWorkspace={canManageWorkspace}
+        createWorkspaceOpen={createWorkspaceOpen}
         onSelect={onSelectWorkspace}
         onCreated={onWorkspaceCreated}
         onUpdated={onWorkspaceUpdated}
+        onOpenCreateWorkspace={onOpenCreateWorkspace}
+        onCloseCreateWorkspace={onCloseCreateWorkspace}
       />
       <nav aria-label="Primary navigation">
         <span className="flex items-center justify-between px-3 pb-2 text-xs font-bold uppercase tracking-wider text-muted">

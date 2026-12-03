@@ -8,12 +8,14 @@ export default function WorkspaceSwitcher({
   activeTeam,
   canCreateWorkspace,
   canManageWorkspace,
+  createWorkspaceOpen,
   onSelect,
   onCreated,
   onUpdated,
+  onOpenCreateWorkspace,
+  onCloseCreateWorkspace,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -53,7 +55,7 @@ export default function WorkspaceSwitcher({
       setLogoUrl("");
       setTimezone("UTC");
       setWeekStartsOn("1");
-      setCreateOpen(false);
+      onCloseCreateWorkspace();
       setEditOpen(false);
       setMenuOpen(false);
     } catch (requestError) {
@@ -108,6 +110,7 @@ export default function WorkspaceSwitcher({
                   setWeekStartsOn(String(activeTeam.settings?.weekStartsOn ?? 1));
                   setError("");
                   setMenuOpen(false);
+                  onCloseCreateWorkspace();
                   setEditOpen(true);
                 }}
               >
@@ -138,7 +141,7 @@ export default function WorkspaceSwitcher({
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
-                  setCreateOpen(true);
+                  onOpenCreateWorkspace();
                   setEditOpen(false);
                   setName("");
                   setDescription("");
@@ -156,13 +159,13 @@ export default function WorkspaceSwitcher({
         )}
       </div>
 
-      {(createOpen || editOpen) && (
+      {(createWorkspaceOpen || editOpen) && (
         <div
           className="modal-backdrop dark:[background:rgba(5,_7,_10,_0.74)]"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !saving) {
-              setCreateOpen(false);
+              onCloseCreateWorkspace();
               setEditOpen(false);
             }
           }}
@@ -184,7 +187,7 @@ export default function WorkspaceSwitcher({
                 aria-label="Close dialog"
                 disabled={saving}
                 onClick={() => {
-                  setCreateOpen(false);
+                  onCloseCreateWorkspace();
                   setEditOpen(false);
                 }}
               >
@@ -258,7 +261,7 @@ export default function WorkspaceSwitcher({
                 className="action-button [color:#77747a] [border:1px_solid_var(--line)] [background:#fffefa] dark:text-ink dark:border-line dark:[background:#30333a] dark:[&:hover]:[background:#3a3d45]"
                 disabled={saving}
                 onClick={() => {
-                  setCreateOpen(false);
+                  onCloseCreateWorkspace();
                   setEditOpen(false);
                 }}
               >

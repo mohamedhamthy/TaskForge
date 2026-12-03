@@ -86,7 +86,10 @@ function makeTasks() {
   }));
 }
 
-async function installApiMocks(page, { authenticated = true } = {}) {
+async function installApiMocks(
+  page,
+  { authenticated = true, hasWorkspace = true } = {},
+) {
   const tasks = makeTasks();
   await page.route("**/api/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
@@ -128,8 +131,17 @@ async function installApiMocks(page, { authenticated = true } = {}) {
       pathname.endsWith("/teams")
     ) {
       payload = { success: true, data: [] };
+    } else if (pathname.endsWith("/teams") && method === "POST") {
+      payload = {
+        success: true,
+        data: {
+          ...workspace,
+          ...route.request().postDataJSON(),
+          _id: "555555555555555555555555",
+        },
+      };
     } else if (pathname.endsWith("/teams")) {
-      payload = { success: true, data: [workspace] };
+      payload = { success: true, data: hasWorkspace ? [workspace] : [] };
     } else if (pathname.endsWith("/members")) {
       payload = {
         success: true,
@@ -196,6 +208,21 @@ test("login and registration stay within every requested viewport", async ({
     await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
     await expect(page.getByLabel("Email")).toBeVisible();
   }
+});
+
+test("the Create menu lets a user create a workspace", async ({ page }) => {
+  await installApiMocks(page, { hasWorkspace: false });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Create workspace" }).click();
+
+  const form = page.locator("form.modal-form");
+  await expect(form.getByRole("heading", { name: "Create workspace" })).toBeVisible();
+  await form.getByLabel("Workspace name").fill("New workspace");
+  await form.getByRole("button", { name: "Create workspace", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /New workspace/ }),
+  ).toBeVisible();
 });
 
 test("a new account can sign in directly after registration", async ({
