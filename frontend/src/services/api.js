@@ -1,5 +1,12 @@
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, "");
+const normalizedApiUrl = configuredApiUrl
+  ? /(?:^|\/)api$/i.test(configuredApiUrl)
+    ? configuredApiUrl
+    : `${configuredApiUrl}/api`
+  : "";
+
 export const API_URL =
-  import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, "") ||
+  normalizedApiUrl ||
   (import.meta.env.DEV ? "http://127.0.0.1:5000/api" : "");
 
 if (!API_URL) {

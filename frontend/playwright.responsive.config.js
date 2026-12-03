@@ -21,6 +21,7 @@ export default defineConfig({
   webServer: {
     command: "npm run dev -- --host 127.0.0.1 --port 5174 --strictPort",
     cwd: frontend,
+    env: { VITE_API_URL: "http://127.0.0.1:5000" },
     url: "http://127.0.0.1:5174",
     reuseExistingServer: false,
     timeout: 60_000,

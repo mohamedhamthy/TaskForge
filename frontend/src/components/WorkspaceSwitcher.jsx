@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Check, ChevronDown, Plus, X } from "lucide-react";
 
 import { api } from "../services/api";
@@ -24,14 +24,17 @@ export default function WorkspaceSwitcher({
   const [weekStartsOn, setWeekStartsOn] = useState("1");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const savingRef = useRef(false);
 
   const saveWorkspace = async (event) => {
     event.preventDefault();
 
+    if (savingRef.current) return;
     if (!name.trim()) {
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
     setError("");
 
@@ -61,6 +64,7 @@ export default function WorkspaceSwitcher({
     } catch (requestError) {
       setError(requestError.message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

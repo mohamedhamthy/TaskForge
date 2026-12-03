@@ -93,6 +93,7 @@ async function installApiMocks(
     hasWorkspace = true,
     guideCompleted = true,
     userOverrides = {},
+    failPasswordChange = false,
   } = {},
 ) {
   const tasks = makeTasks();
@@ -102,11 +103,14 @@ async function installApiMocks(
     owner: mockUser.id,
     members: [{ user: mockUser.id, role: "OWNER" }],
   };
+  let mockTeams = hasWorkspace ? [mockWorkspace] : [];
+  let accountMustChangePassword = Boolean(mockUser.mustChangePassword);
   let guideCompletedAt = guideCompleted
     ? "2026-01-01T00:00:00.000Z"
     : null;
   const currentUser = (overrides = {}) => ({
     ...mockUser,
+    mustChangePassword: accountMustChangePassword,
     ...overrides,
     onboardingGuideCompletedAt: guideCompletedAt,
   });
@@ -114,6 +118,7 @@ async function installApiMocks(
   await page.route("**/api/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
+    let status = 200;
     let payload = { success: true, data: [] };
 
     if (pathname.endsWith("/auth/register") && method === "POST") {
@@ -139,6 +144,26 @@ async function installApiMocks(
         },
       };
     } else if (
+      pathname.endsWith("/auth/change-password") &&
+      method === "POST"
+    ) {
+      if (failPasswordChange) {
+        status = 400;
+        payload = {
+          success: false,
+          message: "Current password is incorrect",
+        };
+      } else {
+        accountMustChangePassword = false;
+        payload = {
+          success: true,
+          data: {
+            user: currentUser(),
+            token: "responsive-audit-updated-mock-token",
+          },
+        };
+      }
+    } else if (
       pathname.endsWith("/auth/guide-complete") &&
       method === "POST"
     ) {
@@ -157,16 +182,18 @@ async function installApiMocks(
     ) {
       payload = { success: true, data: [] };
     } else if (pathname.endsWith("/teams") && method === "POST") {
+      const createdWorkspace = {
+        ...mockWorkspace,
+        ...route.request().postDataJSON(),
+        _id: "555555555555555555555555",
+      };
+      mockTeams = [createdWorkspace];
       payload = {
         success: true,
-        data: {
-          ...mockWorkspace,
-          ...route.request().postDataJSON(),
-          _id: "555555555555555555555555",
-        },
+        data: createdWorkspace,
       };
     } else if (pathname.endsWith("/teams")) {
-      payload = { success: true, data: hasWorkspace ? [mockWorkspace] : [] };
+      payload = { success: true, data: mockTeams };
     } else if (pathname.endsWith("/members")) {
       payload = {
         success: true,
@@ -192,7 +219,7 @@ async function installApiMocks(
     }
 
     await route.fulfill({
-      status: 200,
+      status,
       contentType: "application/json",
       body: JSON.stringify(payload),
     });
@@ -255,6 +282,138 @@ test("the Create menu lets a user create a workspace", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: /New workspace/ }),
   ).toBeVisible();
+});
+
+test("finishing forced account setup saves changes and reaches workspace dashboard", async ({
+  page,
+}) => {
+  const apiErrors = [];
+  const setupRequests = [];
+  page.on("response", (response) => {
+    if (
+      new URL(response.url()).pathname.startsWith("/api/") &&
+      response.status() >= 400
+    ) {
+      apiErrors.push(`${response.status()} ${response.url()}`);
+    }
+  });
+  page.on("request", (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (
+      request.method() === "POST" &&
+      (pathname.endsWith("/auth/change-password") ||
+        pathname === "/api/teams")
+    ) {
+      setupRequests.push({
+        path: pathname,
+        body: request.postDataJSON(),
+      });
+    }
+  });
+  await installApiMocks(page, {
+    hasWorkspace: false,
+    userOverrides: { mustChangePassword: true },
+  });
+  await page.goto("/");
+
+  await expect(
+    page.getByRole("heading", { name: "Password update required" }),
+  ).toBeVisible();
+  const passwordFields = page.locator('input[type="password"]');
+  await passwordFields.nth(0).fill("Temporary!Password24");
+  await passwordFields.nth(1).fill("NewSetup!Password24");
+  await passwordFields.nth(2).fill("NewSetup!Password24");
+  await page.getByRole("button", { name: "Finish Setup" }).click();
+
+  let workspaceForm = page.locator("form.modal-form");
+  await expect(
+    workspaceForm.getByRole("heading", { name: "Create workspace" }),
+  ).toBeVisible();
+  await expect.poll(() => setupRequests.length).toBe(1);
+  expect(setupRequests[0]).toEqual({
+    path: "/api/auth/change-password",
+    body: {
+      currentPassword: "Temporary!Password24",
+      newPassword: "NewSetup!Password24",
+    },
+  });
+
+  await page.reload();
+  workspaceForm = page.locator("form.modal-form");
+  await expect(
+    workspaceForm.getByRole("heading", { name: "Create workspace" }),
+  ).toBeVisible();
+  await workspaceForm
+    .getByLabel("Workspace name")
+    .fill("Initial Setup Workspace");
+  await workspaceForm.evaluate((form) => {
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+
+  await expect(
+    page.getByRole("button", { name: /Initial Setup Workspace/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /Good morning, Responsive/ }),
+  ).toBeVisible();
+  expect(setupRequests[1]).toEqual({
+    path: "/api/teams",
+    body: expect.objectContaining({ name: "Initial Setup Workspace" }),
+  });
+  expect(setupRequests.filter(({ path }) => path === "/api/teams")).toHaveLength(1);
+  expect(apiErrors).toEqual([]);
+  await expect(workspaceForm).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        localStorage.getItem(
+          "taskforge_workspace_setup_aaaaaaaaaaaaaaaaaaaaaaaa",
+        ),
+      ),
+    )
+    .toBeNull();
+
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: /Initial Setup Workspace/ }),
+  ).toBeVisible();
+  await expect(page.locator("form.modal-form")).toHaveCount(0);
+  await page.getByRole("button", { name: "Open user menu" }).click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
+  await page.getByLabel("Email").fill("qa@example.test");
+  await page.getByPlaceholder("Your password").fill("NewSetup!Password24");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(
+    page.getByRole("button", { name: /Initial Setup Workspace/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /Good morning, Responsive/ }),
+  ).toBeVisible();
+});
+
+test("failed setup save shows its API error and does not open workspace creation", async ({
+  page,
+}) => {
+  await installApiMocks(page, {
+    hasWorkspace: false,
+    userOverrides: { mustChangePassword: true },
+    failPasswordChange: true,
+  });
+  await page.goto("/");
+
+  const passwordFields = page.locator('input[type="password"]');
+  await passwordFields.nth(0).fill("Temporary!Password24");
+  await passwordFields.nth(1).fill("NewSetup!Password24");
+  await passwordFields.nth(2).fill("NewSetup!Password24");
+  await page.getByRole("button", { name: "Finish Setup" }).click();
+
+  await expect(page.getByRole("status")).toContainText(
+    "Current password is incorrect",
+  );
+  await expect(page.getByRole("heading", { name: "Password update required" }))
+    .toBeVisible();
+  await expect(page.locator("form.modal-form")).toHaveCount(0);
 });
 
 test("a new account can sign in directly after registration", async ({

@@ -1,16 +1,20 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuthStore } from "../../store/auth";
 import { dynamicStyles } from "../../tailwindStyles.js";
 
 const emptyForm = { currentPassword: "", newPassword: "", confirmPassword: "" };
 
-export default function PasswordSettings() {
+export default function PasswordSettings({
+  finishSetup = false,
+  onSetupComplete,
+}) {
   const changePassword = useAuthStore((state) => state.changePassword);
   const [form, setForm] = useState(emptyForm);
   const [visibleFields, setVisibleFields] = useState({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
+  const savingRef = useRef(false);
 
   const updateField = (field, value) =>
     setForm((current) => ({ ...current, [field]: value }));
@@ -19,12 +23,14 @@ export default function PasswordSettings() {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (savingRef.current) return;
     setMessage(null);
     if (form.newPassword !== form.confirmPassword) {
       setMessage({ type: "error", text: "New passwords do not match." });
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       await changePassword({
@@ -33,9 +39,11 @@ export default function PasswordSettings() {
       });
       setForm(emptyForm);
       setMessage({ type: "success", text: "Password changed successfully." });
+      if (finishSetup) onSetupComplete?.();
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -45,8 +53,14 @@ export default function PasswordSettings() {
       className="[margin:0_0_22px] [padding-top:20px] [border-top:1px_solid_var(--line)] [&_h3]:[margin:0] [&_h3]:[font:600_16px_'Space_Grotesk'] [&_>_p]:[margin:6px_0_16px] [&_>_p]:text-muted [&_>_p]:[font-size:14px] dark:[&_>_p]:text-muted"
       aria-labelledby="password-settings-title"
     >
-      <h3 id="password-settings-title">Change password</h3>
-      <p>Choose a new password for your account.</p>
+      <h3 id="password-settings-title">
+        {finishSetup ? "Finish account setup" : "Change password"}
+      </h3>
+      <p>
+        {finishSetup
+          ? "Choose a new password to finish setting up your account."
+          : "Choose a new password for your account."}
+      </p>
       <form className="grid [gap:12px]" onSubmit={submit}>
         {[
           ["currentPassword", "Current password", "current-password"],
@@ -95,7 +109,13 @@ export default function PasswordSettings() {
           disabled={saving}
           type="submit"
         >
-          {saving ? "Changing..." : "Change password"}
+          {saving
+            ? finishSetup
+              ? "Saving..."
+              : "Changing..."
+            : finishSetup
+              ? "Finish Setup"
+              : "Change password"}
         </button>
       </form>
     </section>

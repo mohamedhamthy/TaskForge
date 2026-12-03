@@ -65,6 +65,8 @@ const formatRole = (role) =>
     MEMBER: "Member",
   })[role] || "Member";
 
+const workspaceSetupKey = (userId) => `taskforge_workspace_setup_${userId}`;
+
 const mapWorkspaceTasks = (records, projects, userId) =>
   records.map((task, index) => {
     const projectId = String(task.project?._id || task.project || "");
@@ -207,7 +209,7 @@ function WorkspaceApp({ user }) {
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [teams, setTeams] = useState([]);
   const [workspaceTeams, setWorkspaceTeams] = useState([]);
-  const [teamsLoading, setTeamsLoading] = useState(true);
+  const [teamsLoading, setTeamsLoading] = useState(!user.mustChangePassword);
   const [activeTeamId, setActiveTeamId] = useState("");
   const [projects, setProjects] = useState([]);
   const [activeProjectId, setActiveProjectId] = useState("");
@@ -242,7 +244,11 @@ function WorkspaceApp({ user }) {
     role: "MEMBER",
   });
   const [workspaceInviteOpen, setWorkspaceInviteOpen] = useState(false);
-  const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(false);
+  const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(
+    () =>
+      !user.mustChangePassword &&
+      localStorage.getItem(workspaceSetupKey(user.id)) === "pending",
+  );
   const [workspaceInviteEmail, setWorkspaceInviteEmail] = useState("");
   const [workspaceInviteRole, setWorkspaceInviteRole] = useState("MEMBER");
   const [workspaceInviteUrl, setWorkspaceInviteUrl] = useState("");
@@ -296,7 +302,7 @@ function WorkspaceApp({ user }) {
     return () => window.clearTimeout(timer);
   }, [clearSuccessMessage, successMessage, teamsLoading]);
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.mustChangePassword) return;
     let active = true;
     api
       .notifications()
@@ -315,7 +321,7 @@ function WorkspaceApp({ user }) {
     };
   }, [setWorkspaceError, user]);
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.mustChangePassword) return undefined;
     let active = true;
     api
       .teams()
@@ -658,6 +664,12 @@ function WorkspaceApp({ user }) {
       : null);
   const mustChangePassword = Boolean(user?.mustChangePassword);
   const shouldShowSettings = settingsOpen || mustChangePassword;
+  const finishAccountSetup = () => {
+    localStorage.setItem(workspaceSetupKey(user.id), "pending");
+    setSettingsOpen(false);
+    setActiveNav("Overview");
+    setCreateWorkspaceOpen(true);
+  };
   const guideOpen =
     manuallyOpenGuide ||
     (!mustChangePassword &&
@@ -1266,6 +1278,7 @@ function WorkspaceApp({ user }) {
           setMobileNavOpen(false);
         }}
         onWorkspaceCreated={(team) => {
+          localStorage.removeItem(workspaceSetupKey(user.id));
           setTeams((current) => [team, ...current]);
           setActiveTeamId(team._id);
           setActiveProjectId("");
@@ -1391,7 +1404,10 @@ function WorkspaceApp({ user }) {
                   <span>{user.email}</span>
                 </div>
               </div>
-              <PasswordSettings />
+              <PasswordSettings
+                finishSetup={mustChangePassword}
+                onSetupComplete={finishAccountSetup}
+              />
               {!mustChangePassword && (
                 <section className="mb-5 border-t border-line pt-5 dark:border-line">
                   <h3 className="m-0 font-display text-base font-semibold text-ink">

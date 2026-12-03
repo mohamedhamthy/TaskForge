@@ -78,7 +78,7 @@ Run these commands from the repository root in PowerShell.
 
    | Variable | Purpose |
    | --- | --- |
-   | `VITE_API_URL` | API base URL, normally `http://127.0.0.1:5000/api`; required for production builds |
+   | `VITE_API_URL` | Backend URL, normally `http://127.0.0.1:5000/api`; the frontend also accepts the origin without `/api` |
    | `VITE_SOCKET_URL` | Optional Socket.IO URL; defaults to the origin from `VITE_API_URL` |
 
    Vite only exposes variables prefixed with `VITE_` to frontend code. Never put secrets in frontend environment variables.
