@@ -55,13 +55,6 @@ export const api = {
     }),
   logout: () => request("/auth/logout", { method: "POST" }),
   me: () => request("/auth/me"),
-  verifyEmail: (token) =>
-    request("/auth/verify-email", {
-      method: "POST",
-      body: JSON.stringify({ token }),
-    }),
-  resendEmailVerification: () =>
-    request("/auth/email-verification/resend", { method: "POST" }),
   changePassword: (data) =>
     request("/auth/change-password", {
       method: "POST",

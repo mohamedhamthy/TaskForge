@@ -13,7 +13,7 @@ TaskForge is a project-management application for organizing workspaces, teams, 
 - JWT identifies an authenticated user.
 - Mongoose reads and writes MongoDB documents.
 - Socket.IO sends authorized realtime events.
-- Nodemailer optionally delivers verification and invitation email.
+- Nodemailer optionally delivers workspace invitation email.
 
 ## Frontend and backend communication
 
@@ -35,7 +35,7 @@ Review authorization requires an owner/admin or a currently valid project/team l
 
 ## Security fixes
 
-Important protections include bcrypt password hashing, password policy validation, JWT token-version revocation, email verification, verification-token hashing and expiry, sensitive-route auth checks, CORS allowlists, Helmet, request size limits, Zod validation, and role/membership checks.
+Important protections include bcrypt password hashing, password policy validation, JWT token-version revocation, sensitive-route auth checks, CORS allowlists, Helmet, request size limits, Zod validation, and role/membership checks.
 
 ## Dependency remediation
 
@@ -54,7 +54,7 @@ Workspace tasks are paginated. Project/task loading uses membership filters. Act
 - `backend/src/server.js`: server, CORS, rate limits, Socket.IO, shutdown.
 - `backend/src/middleware/auth.js`: JWT and account-state authorization.
 - `backend/src/middleware/membership.js`: workspace/project/task access.
-- `backend/src/routes/auth.js`: registration, login, verification, password change.
+- `backend/src/routes/auth.js`: registration, login, password change.
 - `backend/src/routes/tasks.js`: task CRUD and review workflow.
 - `backend/src/routes/projects.js`: project CRUD and member roles.
 - `backend/src/routes/teams.js`: workspace roles and member management.
@@ -66,7 +66,7 @@ Workspace tasks are paginated. Project/task loading uses membership filters. Act
 
 ## Important implementation decisions
 
-The frontend uses bearer authentication, not browser cookies. Email verification is a separate account state. Project authorization checks workspace membership plus project/member/lead relationships. Socket rooms are joined only after server-side authorization. No verified claim of full accessibility or production readiness should be made before manual deployment checks.
+The frontend uses bearer authentication, not browser cookies. Registration and login use the submitted email and password without email verification. Project authorization checks workspace membership plus project/member/lead relationships. Socket rooms are joined only after server-side authorization. No verified claim of full accessibility or production readiness should be made before manual deployment checks.
 
 ## 40 realistic interview questions
 
@@ -80,9 +80,9 @@ The frontend uses bearer authentication, not browser cookies. Email verification
 8. **What password policy is enforced?** At least eight characters, upper/lowercase, a number, and a special character.
 9. **What does JWT verify include?** User ID and token version.
 10. **Why tokenVersion?** It lets logout and password changes revoke existing tokens.
-11. **What is email verification?** A hashed, expiring token proves control of the registered address.
-12. **Why hash verification tokens?** The database stores no reusable plaintext verification secret.
-13. **How does registration work?** Validate input, hash password, create the user, then issue verification email.
+11. **How does direct login work after registration?** Registration creates the account; login verifies the password hash and issues a JWT.
+12. **How are account credentials protected?** Password hashes are excluded from normal queries and compared with bcrypt during login.
+13. **How does registration work?** Validate input, hash the password, create the account, and let the user sign in.
 14. **What is Mongoose used for?** Schema definitions, validation, queries, relationships, and indexes.
 15. **How are workspaces represented?** A Team model contains workspace owner and member roles.
 16. **How are project roles represented?** Projects store members and team-lead references.
@@ -105,7 +105,7 @@ The frontend uses bearer authentication, not browser cookies. Email verification
 33. **How is CORS configured?** A server allowlist compares exact frontend origins.
 34. **What is Helmet used for?** It adds standard HTTP security response headers.
 35. **How are request bodies limited?** Express JSON parsing uses a 1 MB limit.
-36. **How are auth endpoints protected from abuse?** Login, registration, and verification resend use dedicated or global rate limits.
+36. **How are auth endpoints protected from abuse?** Login and registration use dedicated rate limits, with a global API limit as a backstop.
 37. **How are MongoDB credentials handled?** Environment variables contain connection details and are excluded from Git.
 38. **How does graceful shutdown work?** The server closes Socket.IO, disconnects MongoDB, and closes the HTTP server.
 39. **How are frontend build errors prevented?** Production builds validate the HTTPS API and socket URLs.
@@ -119,7 +119,7 @@ The frontend uses bearer authentication, not browser cookies. Email verification
 4. How would you invalidate a specific session rather than all sessions?
 5. How would you prevent enumeration through registration/invitation responses?
 6. How would you implement CSRF if authentication moved to cookies?
-7. How would you rate-limit verification resend by account and IP?
+7. How would you prevent account enumeration through registration and invitation responses?
 8. How would you make invitation acceptance atomic?
 9. How would you test workspace/project isolation against every role?
 10. How would you profile a slow project task query?
@@ -132,7 +132,7 @@ The frontend uses bearer authentication, not browser cookies. Email verification
 ## Practical demonstration sequence
 
 1. Show the README and architecture overview.
-2. Register and verify a user, then sign in.
+2. Register a user, then sign in with the same email and password.
 3. Create a workspace and switch workspaces.
 4. Create a project and assign workspace/team members.
 5. Create, assign, move, edit, and schedule a task.

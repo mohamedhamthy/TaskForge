@@ -27,7 +27,7 @@ export async function requireAuth(req, res, next) {
       .json({ success: false, message: "Invalid or expired token" });
 
   req.user = await User.findById(payload.userId).select(
-    "_id name email avatar tokenVersion mustChangePassword emailVerifiedAt",
+    "_id name email avatar tokenVersion mustChangePassword",
   );
   if (!req.user)
     return res
@@ -41,7 +41,6 @@ export async function requireAuth(req, res, next) {
     "/me",
     "/logout",
     "/change-password",
-    "/email-verification/resend",
   ];
   if (
     req.user.mustChangePassword &&
@@ -51,16 +50,6 @@ export async function requireAuth(req, res, next) {
       success: false,
       message: "You must change your password before continuing",
       code: "PASSWORD_CHANGE_REQUIRED",
-    });
-  }
-  if (
-    !req.user.emailVerifiedAt &&
-    (req.baseUrl !== "/api/auth" || !accountSetupRoutes.includes(req.path))
-  ) {
-    return res.status(403).json({
-      success: false,
-      message: "Verify your email address before continuing",
-      code: "EMAIL_VERIFICATION_REQUIRED",
     });
   }
   next();

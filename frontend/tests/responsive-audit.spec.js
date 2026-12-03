@@ -19,7 +19,6 @@ const user = {
   id: userId,
   name: "Responsive QA Owner",
   email: "qa@example.test",
-  emailVerified: true,
   mustChangePassword: false,
 };
 const workspace = {
@@ -87,22 +86,41 @@ function makeTasks() {
   }));
 }
 
-async function installApiMocks(
-  page,
-  { emailVerified = true, authenticated = true } = {},
-) {
+async function installApiMocks(page, { authenticated = true } = {}) {
   const tasks = makeTasks();
   await page.route("**/api/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
+    const method = route.request().method();
     let payload = { success: true, data: [] };
 
-    if (pathname.endsWith("/auth/me")) {
+    if (pathname.endsWith("/auth/register") && method === "POST") {
+      const registration = route.request().postDataJSON();
       payload = {
         success: true,
-        data: { user: { ...user, emailVerified } },
+        message: "Registration successful. You can sign in now.",
+        data: {
+          user: {
+            ...user,
+            name: registration.name,
+            email: registration.email,
+          },
+          token: "responsive-audit-mock-token",
+        },
       };
-    } else if (pathname.endsWith("/auth/verify-email")) {
-      payload = { success: true, data: { email: user.email } };
+    } else if (pathname.endsWith("/auth/login") && method === "POST") {
+      payload = {
+        success: true,
+        message: "Login Successful!",
+        data: {
+          user,
+          token: "responsive-audit-mock-token",
+        },
+      };
+    } else if (pathname.endsWith("/auth/me")) {
+      payload = {
+        success: true,
+        data: { user },
+      };
     } else if (pathname.endsWith("/notifications")) {
       payload = { success: true, data: [] };
     } else if (
@@ -180,29 +198,23 @@ test("login and registration stay within every requested viewport", async ({
   }
 });
 
-test("email verification pages fit every requested viewport", async ({
+test("a new account can sign in directly after registration", async ({
   page,
-}, testInfo) => {
+}) => {
   await installApiMocks(page, { authenticated: false });
-  for (const [width, height] of viewports) {
-    await page.setViewportSize({ width, height });
-    await page.goto("/?verifyEmail=responsive-audit-token");
-    await expect(page.getByRole("heading", { name: "Email verification" })).toBeVisible();
-    await expect(
-      page.getByRole("status").getByText("Your email address has been verified."),
-    ).toBeVisible();
-    await expectNoPageOverflow(page, width);
-    await saveScreenshot(page, testInfo, "email-verification");
-  }
-
-  await installApiMocks(page, { emailVerified: false });
-  for (const [width, height] of viewports) {
-    await page.setViewportSize({ width, height });
-    await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
-    await expectNoPageOverflow(page, width);
-    await saveScreenshot(page, testInfo, "verification-prompt");
-  }
+  await page.goto("/");
+  await page.getByRole("button", { name: "Register" }).click();
+  await page.getByLabel("Full name").fill("Responsive QA Owner");
+  await page.getByLabel("Email").fill("qa@example.test");
+  await page.getByPlaceholder("Create a strong password").fill("TaskForgeE2E!Password24");
+  await page.getByPlaceholder("Re-enter your password").fill("TaskForgeE2E!Password24");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("status")).toContainText("You can sign in now");
+  await page.getByPlaceholder("Your password").fill("TaskForgeE2E!Password24");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(
+    page.getByRole("heading", { name: /Good morning, Responsive/ }),
+  ).toBeVisible();
 });
 
 test("dashboard, list, calendar, navigation, and account settings are responsive", async ({

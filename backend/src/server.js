@@ -131,19 +131,6 @@ app.use(
   }),
 );
 app.use(
-  "/api/auth/email-verification/resend",
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 3,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-      success: false,
-      message: "Too many verification email requests. Try again later.",
-    },
-  }),
-);
-app.use(
   rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 300,
@@ -210,13 +197,12 @@ io.use((socket, next) => {
     return next(new Error("Invalid socket token"));
   }
   void User.findById(payload.userId)
-    .select("tokenVersion mustChangePassword emailVerifiedAt")
+    .select("tokenVersion mustChangePassword")
     .then((user) => {
       if (
         !user ||
         payload.tokenVersion !== user.tokenVersion ||
-        user.mustChangePassword ||
-        !user.emailVerifiedAt
+        user.mustChangePassword
       )
         return next(new Error("Invalid socket token"));
       socket.userId = user._id.toString();

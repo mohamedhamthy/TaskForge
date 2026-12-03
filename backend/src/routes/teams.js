@@ -13,7 +13,6 @@ import { asyncHandler, validate } from "../middleware/validate.js";
 import { loadTeamMembership } from "../middleware/membership.js";
 import { deleteWorkspaceData } from "../services/deleteProjectData.js";
 import { passwordSchema } from "../validation/password.js";
-import { issueEmailVerification } from "../services/emailVerification.js";
 
 const router = Router();
 const validTimeZone = (timezone) => {
@@ -153,7 +152,6 @@ router.post(
         .status(403)
         .json({ success: false, message: "Only the owner can create admins" });
     let user = await User.findOne({ email: req.body.email });
-    const isNewAccount = !user;
     if (!user && (!req.body.name || !req.body.password))
       return res.status(422).json({
         success: false,
@@ -165,9 +163,7 @@ router.post(
         email: req.body.email,
         passwordHash: await bcrypt.hash(req.body.password, 12),
         mustChangePassword: true,
-        emailVerifiedAt: null,
       });
-    if (isNewAccount) await issueEmailVerification(user);
     const existingMember = req.team.members.find(
       (member) => member.user.toString() === user._id.toString(),
     );

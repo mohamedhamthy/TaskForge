@@ -22,31 +22,26 @@ export default async function setupPlaywrightDatabase() {
         name: "TaskForge Owner",
         email: "owner@taskforge.test",
         passwordHash,
-        emailVerifiedAt: new Date(),
       },
       {
         name: "TaskForge Member",
         email: "member@taskforge.test",
         passwordHash,
-        emailVerifiedAt: new Date(),
       },
       {
         name: "TaskForge Lead",
         email: "lead@taskforge.test",
         passwordHash,
-        emailVerifiedAt: new Date(),
       },
       {
         name: "TaskForge Outsider",
         email: "outsider@taskforge.test",
         passwordHash,
-        emailVerifiedAt: new Date(),
       },
       {
         name: "TaskForge Invitee",
         email: "invitee@taskforge.test",
         passwordHash,
-        emailVerifiedAt: new Date(),
       },
     ]);
 

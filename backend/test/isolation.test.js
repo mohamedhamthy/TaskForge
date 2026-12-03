@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createServer as createSmtpServer } from "node:net";
@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
 import Invitation from "../src/models/Invitation.js";
 import Project from "../src/models/Project.js";
-import User from "../src/models/User.js";
 import jwt from "jsonwebtoken";
 import { io } from "socket.io-client";
 import { after, test } from "node:test";
@@ -17,10 +16,8 @@ const backendDirectory = fileURLToPath(new URL("../", import.meta.url));
 const databaseName = `taskforge_test_${process.pid}_${randomBytes(4).toString("hex")}`;
 const databaseUri = `mongodb://127.0.0.1:27017/${databaseName}`;
 const jwtSecret = randomBytes(48).toString("base64url");
-const failedRecipients = new Set(["smtp-fail@example.com"]);
 let apiProcess;
 let smtpServer;
-const smtpMessages = [];
 
 async function unusedPort() {
   const listener = createServer();
@@ -47,7 +44,6 @@ async function stopServer() {
 async function startSmtpServer(port) {
   smtpServer = createSmtpServer((socket) => {
     let buffer = "";
-    let message = "";
     let receivingMessage = false;
     socket.write("220 localhost ESMTP\r\n");
     socket.on("data", (chunk) => {
@@ -56,10 +52,7 @@ async function startSmtpServer(port) {
         if (receivingMessage) {
           const end = buffer.indexOf("\r\n.\r\n");
           if (end < 0) return;
-          message += buffer.slice(0, end);
           buffer = buffer.slice(end + 5);
-          smtpMessages.push(message);
-          message = "";
           receivingMessage = false;
           socket.write("250 2.0.0 OK\r\n");
           continue;
@@ -73,16 +66,6 @@ async function startSmtpServer(port) {
         } else if (line === "DATA") {
           receivingMessage = true;
           socket.write("354 End data with <CR><LF>.<CR><LF>\r\n");
-        } else if (line.startsWith("RCPT TO:")) {
-          const failedAddress = [...failedRecipients].find((address) =>
-            line.toLowerCase().includes(address),
-          );
-          if (failedAddress) {
-            failedRecipients.delete(failedAddress);
-            socket.write("550 5.1.1 Mailbox unavailable\r\n");
-          } else {
-            socket.write("250 2.0.0 OK\r\n");
-          }
         } else if (line === "QUIT") {
           socket.write("221 2.0.0 Bye\r\n");
         } else {
@@ -95,21 +78,6 @@ async function startSmtpServer(port) {
     smtpServer.once("error", reject);
     smtpServer.listen(port, "127.0.0.1", resolve);
   });
-}
-
-function verificationTokenFor(email) {
-  const message = [...smtpMessages]
-    .reverse()
-    .find((item) => item.includes(email));
-  assert.ok(message, `Verification email not found for ${email}`);
-  const decodedMessage = message
-    .replace(/=\r?\n/g, "")
-    .replace(/=([A-F\d]{2})/gi, (_, value) =>
-      String.fromCharCode(Number.parseInt(value, 16)),
-    );
-  const token = decodedMessage.match(/verifyEmail=([A-Za-z0-9_-]+)/)?.[1];
-  assert.ok(token, `Verification token not found for ${email}`);
-  return token;
 }
 
 after(async () => {
@@ -210,7 +178,7 @@ test(
           response.status === 204 ? null : await response.json(),
       };
     };
-    const registerUnverified = (name, email, headers) =>
+    const register = (name, email, headers) =>
       request("/auth/register", {
         method: "POST",
         headers,
@@ -221,30 +189,6 @@ test(
           confirmPassword: "StrongPassword9!",
         },
       });
-    const register = async (name, email, headers) => {
-      const result = await registerUnverified(name, email, headers);
-      if (result.response.status !== 201) return result;
-      const token = verificationTokenFor(email.toLowerCase());
-      const account = await User.findOne({
-        email: email.toLowerCase(),
-      }).select("+emailVerificationTokenHash");
-      assert.equal(
-        account.emailVerificationTokenHash,
-        createHash("sha256").update(token).digest("hex"),
-        "Sent verification token does not match stored token hash",
-      );
-      const verifyResult = await request("/auth/verify-email", {
-        method: "POST",
-        body: { token },
-      });
-      assert.equal(
-        verifyResult.response.status,
-        200,
-        JSON.stringify(verifyResult.payload),
-      );
-      result.payload.data.user.emailVerified = true;
-      return result;
-    };
     const login = (email, password = "StrongPassword9!") =>
       request("/auth/login", {
         method: "POST",
@@ -282,102 +226,23 @@ test(
     assert.equal(userALogin.payload.message, "Login Successful!");
     const tokenA = userALogin.payload.data.token;
 
-    const unverifiedRegistration = await registerUnverified(
-      "Unverified User",
-      "unverified@example.com",
+    const newUserRegistration = await register(
+      "New User",
+      "new-user@example.com",
     );
-    assert.equal(unverifiedRegistration.response.status, 201);
+    assert.equal(newUserRegistration.response.status, 201);
     assert.equal(
-      unverifiedRegistration.payload.data.user.emailVerified,
-      false,
+      newUserRegistration.payload.data.user.email,
+      "new-user@example.com",
     );
-    const unverifiedLogin = await login("unverified@example.com");
-    assert.equal(unverifiedLogin.response.status, 200);
-    const unverifiedToken = unverifiedLogin.payload.data.token;
-    const unverifiedApiAccess = await request("/teams", {
-      token: unverifiedToken,
-    });
-    assert.equal(unverifiedApiAccess.response.status, 403);
-    assert.equal(
-      unverifiedApiAccess.payload.code,
-      "EMAIL_VERIFICATION_REQUIRED",
-    );
-    await assert.rejects(connectSocket(unverifiedToken));
-    const originalVerificationToken = verificationTokenFor(
-      "unverified@example.com",
-    );
-    const resentVerification = await request(
-      "/auth/email-verification/resend",
-      { method: "POST", token: unverifiedToken },
-    );
-    assert.equal(resentVerification.response.status, 200);
-    assert.equal(resentVerification.payload.data.emailSent, true);
-    const replacementVerificationToken = verificationTokenFor(
-      "unverified@example.com",
-    );
-    assert.notEqual(replacementVerificationToken, originalVerificationToken);
-    const replacedTokenResult = await request("/auth/verify-email", {
-      method: "POST",
-      body: { token: originalVerificationToken },
-    });
-    assert.equal(replacedTokenResult.response.status, 410);
-    const verifiedEmail = await request("/auth/verify-email", {
-      method: "POST",
-      body: { token: replacementVerificationToken },
-    });
-    assert.equal(verifiedEmail.response.status, 200);
-    const reusedVerificationToken = await request("/auth/verify-email", {
-      method: "POST",
-      body: { token: replacementVerificationToken },
-    });
-    assert.equal(reusedVerificationToken.response.status, 410);
-    const verifiedApiAccess = await request("/teams", {
-      token: unverifiedToken,
-    });
-    assert.equal(verifiedApiAccess.response.status, 200);
-    const deliveryFailure = await registerUnverified(
-      "SMTP Failure User",
-      "smtp-fail@example.com",
-    );
-    assert.equal(deliveryFailure.response.status, 201);
-    assert.equal(deliveryFailure.payload.data.emailSent, false);
-    assert.equal(
-      Object.prototype.hasOwnProperty.call(
-        deliveryFailure.payload.data,
-        "verificationToken",
-      ),
-      false,
-    );
-    const deliveryFailureLogin = await login("smtp-fail@example.com");
-    const resendAfterDeliveryFailure = await request(
-      "/auth/email-verification/resend",
-      { method: "POST", token: deliveryFailureLogin.payload.data.token },
-    );
-    assert.equal(resendAfterDeliveryFailure.response.status, 200);
-    assert.equal(resendAfterDeliveryFailure.payload.data.emailSent, true);
-    const recoveredDeliveryToken = verificationTokenFor(
-      "smtp-fail@example.com",
-    );
-    const verifyAfterDeliveryFailure = await request("/auth/verify-email", {
-      method: "POST",
-      body: { token: recoveredDeliveryToken },
-    });
-    assert.equal(verifyAfterDeliveryFailure.response.status, 200);
-    const expiringRegistration = await registerUnverified(
-      "Expiring User",
-      "expiring@example.com",
-    );
-    assert.equal(expiringRegistration.response.status, 201);
-    const expiringToken = verificationTokenFor("expiring@example.com");
-    await User.updateOne(
-      { email: "expiring@example.com" },
-      { $set: { emailVerificationExpiresAt: new Date(Date.now() - 1000) } },
-    );
-    const expiredVerification = await request("/auth/verify-email", {
-      method: "POST",
-      body: { token: expiringToken },
-    });
-    assert.equal(expiredVerification.response.status, 410);
+    const newUserLogin = await login("new-user@example.com");
+    assert.equal(newUserLogin.response.status, 200);
+    assert.equal(newUserLogin.payload.data.user.email, "new-user@example.com");
+    const newUserToken = newUserLogin.payload.data.token;
+    const newUserApiAccess = await request("/teams", { token: newUserToken });
+    assert.equal(newUserApiAccess.response.status, 200);
+    const newUserSocket = await connectSocket(newUserToken);
+    newUserSocket.disconnect();
 
     const initialTeamsA = await request("/teams", { token: tokenA });
     assert.deepEqual(initialTeamsA.payload.data, []);
@@ -395,27 +260,32 @@ test(
     const teamA = teamAResponse.payload.data;
     assert.equal(teamA.owner, userALogin.payload.data.user.id);
     assert.equal(teamA.members[0].role, "OWNER");
-    const expiringUserLogin = await login("expiring@example.com");
-    const invitationForUnverifiedAccount = await request(
+    const invitationUserRegistration = await register(
+      "Invitation User",
+      "invitation-user@example.com",
+    );
+    assert.equal(invitationUserRegistration.response.status, 201);
+    const invitationUserLogin = await login("invitation-user@example.com");
+    const invitationForNewAccount = await request(
       `/workspaces/${teamA._id}/invitations`,
       {
         method: "POST",
         token: tokenA,
-        body: { email: "expiring@example.com", role: "MEMBER" },
+        body: { email: "invitation-user@example.com", role: "MEMBER" },
       },
     );
-    assert.equal(invitationForUnverifiedAccount.response.status, 201);
-    const unverifiedInvitationToken = new URL(
-      invitationForUnverifiedAccount.payload.data.invitationUrl,
+    assert.equal(invitationForNewAccount.response.status, 201);
+    const newAccountInvitationToken = new URL(
+      invitationForNewAccount.payload.data.invitationUrl,
     ).searchParams.get("invite");
-    const unverifiedInvitationAcceptance = await request(
-      `/invitations/${unverifiedInvitationToken}/accept`,
-      { method: "POST", token: expiringUserLogin.payload.data.token },
+    const invitationAcceptance = await request(
+      `/invitations/${newAccountInvitationToken}/accept`,
+      { method: "POST", token: invitationUserLogin.payload.data.token },
     );
-    assert.equal(unverifiedInvitationAcceptance.response.status, 403);
+    assert.equal(invitationAcceptance.response.status, 200);
     assert.equal(
-      unverifiedInvitationAcceptance.payload.code,
-      "EMAIL_VERIFICATION_REQUIRED",
+      invitationAcceptance.payload.data.workspaceId,
+      teamA._id,
     );
 
     const selfInvite = await request(`/teams/${teamA._id}/members`, {
@@ -1229,13 +1099,6 @@ test(
       },
     );
     assert.equal(adminCreatedAccount.response.status, 201);
-    const adminAccountVerification = await request("/auth/verify-email", {
-      method: "POST",
-      body: {
-        token: verificationTokenFor("temporary-account@example.com"),
-      },
-    });
-    assert.equal(adminAccountVerification.response.status, 200);
     const temporaryLogin = await login(
       "temporary-account@example.com",
       "TempPassword9!",

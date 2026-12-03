@@ -11,10 +11,6 @@ import {
 } from "lucide-react";
 
 import AuthScreen from "./components/AuthScreen";
-import {
-  EmailVerification,
-  EmailVerificationPrompt,
-} from "./components/EmailVerification";
 import ActivityModal from "./components/ActivityModal";
 import Header from "./components/Header";
 import Sidebar from "./components/Sidebar";
@@ -91,16 +87,12 @@ function App() {
   const { user, initializing, initialize } = useAuthStore();
   const query = new URLSearchParams(window.location.search);
   const invitationToken = query.get("invite");
-  const verificationToken = query.get("verifyEmail");
   useEffect(() => {
     initialize();
   }, [initialize]);
 
   if (initializing) return <WorkspaceLoader />;
-  if (verificationToken)
-    return <EmailVerification token={verificationToken} />;
   if (!user) return <AuthScreen invitationToken={invitationToken || ""} />;
-  if (!user.emailVerified) return <EmailVerificationPrompt user={user} />;
   if (invitationToken)
     return <InvitationAcceptance user={user} token={invitationToken} />;
   return <WorkspaceApp key={user.id} user={user} />;

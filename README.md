@@ -64,8 +64,8 @@ Run these commands from the repository root in PowerShell.
    | `JWT_SECRET` | Secret used to sign authentication tokens; must be changed from the example |
    | `CLIENT_ORIGIN` | Comma-separated allowed frontend origins; defaults to `http://localhost:5173,http://127.0.0.1:5173` |
    | `TRUSTED_PROXIES` | Optional comma-separated trusted proxy IPs/CIDRs; unset means forwarded IP headers are ignored |
-   | `FRONTEND_URL` | Frontend URL used to build invitation and email-verification links |
-   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | SMTP delivery for workspace invitations and account verification; required in production |
+   | `FRONTEND_URL` | Frontend URL used to build workspace invitation links |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | SMTP delivery for workspace invitations; required in production |
    | `NODE_ENV` | Runtime environment, usually `development` locally |
 
 4. The frontend works with local API and Socket.IO URLs during development. To override them, copy the frontend example and edit the values:
