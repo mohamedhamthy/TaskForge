@@ -1,5 +1,4 @@
 import { Bell, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
-import ThemeToggle from "./ThemeToggle";
 import Dropdown from "./ui/Dropdown";
 import { RoleBadge } from "./ui/RoleSelect";
 
@@ -14,7 +13,7 @@ export function NotificationPanel({
   return (
     <div className="relative">
       <button
-        className="relative grid place-items-center border-0 [background:transparent] [color:#9b999b] [&_i]:absolute [&_i]:[top:-6px] [&_i]:[right:-8px] [&_i]:[width:15px] [&_i]:[height:15px] [&_i]:grid [&_i]:place-items-center [&_i]:[background:var(--coral)] [&_i]:[color:#fff] [&_i]:[border:2px_solid_#fffefa] [&_i]:[border-radius:50%] [&_i]:[font-size:8px] [&_i]:[font-style:normal]"
+        className="relative grid h-10 w-10 shrink-0 place-items-center rounded-lg border-0 [background:transparent] [color:#9b999b] hover:bg-canvas [&_i]:absolute [&_i]:[top:-6px] [&_i]:[right:-8px] [&_i]:[width:15px] [&_i]:[height:15px] [&_i]:grid [&_i]:place-items-center [&_i]:[background:var(--coral)] [&_i]:[color:#fff] [&_i]:[border:2px_solid_#fffefa] [&_i]:[border-radius:50%] [&_i]:[font-size:8px] [&_i]:[font-style:normal]"
         aria-label="Notifications"
         aria-expanded={notificationOpen}
         aria-controls="notification-panel"
@@ -25,7 +24,7 @@ export function NotificationPanel({
       </button>
       {notificationOpen && (
         <div
-          className="absolute [z-index:8] [top:35px] [right:-8px] [width:295px] [overflow:hidden] [border:1px_solid_var(--line)] [border-radius:9px] bg-paper [box-shadow:0_14px_35px_rgba(36,_44,_61,_0.14)] dark:text-ink dark:border-line dark:bg-paper"
+          className="absolute [z-index:8] [top:35px] [right:-8px] [width:295px] [overflow:hidden] [border:1px_solid_var(--line)] [border-radius:9px] bg-paper [box-shadow:0_14px_35px_rgba(36,_44,_61,_0.14)] max-[420px]:fixed max-[420px]:[top:76px] max-[420px]:[right:16px] max-[420px]:[left:16px] max-[420px]:[width:auto] max-[420px]:[max-height:min(65vh,_calc(100dvh_-_88px))] max-[420px]:[overflow-y:auto] dark:text-ink dark:border-line dark:bg-paper"
           id="notification-panel"
         >
           <div className="flex items-center justify-between [padding:13px_14px] [border-bottom:1px_solid_var(--line)] [font-size:11px] [&_button]:border-0 [&_button]:text-coral [&_button]:[background:transparent] [&_button]:[font-size:9px] dark:[&_button]:[background:transparent]">
@@ -80,11 +79,11 @@ export default function Header({
   logout,
 }) {
   return (
-    <header className="sticky top-0 z-10 flex h-[68px] items-center justify-between border-b border-line bg-paper/95 px-[clamp(16px,3vw,38px)] backdrop-blur dark:text-ink">
+    <header className="sticky top-0 z-10 flex h-[68px] items-center justify-between border-b border-line bg-paper/95 px-[clamp(16px,3vw,38px)] backdrop-blur max-[420px]:backdrop-blur-none dark:text-ink">
       <div className="text-xs flex [gap:11px] [color:#aaa8aa] [&_b]:text-ink [&_b]:font-semibold dark:text-muted max-[760px]:gap-2">
         <button
           type="button"
-          className="mr-1 hidden h-9 w-9 place-items-center rounded-lg border border-line bg-field text-ink max-[760px]:grid"
+          className="mr-1 hidden h-10 w-10 place-items-center rounded-lg border border-line bg-field text-ink max-[760px]:grid"
           aria-label="Open navigation"
           onClick={onToggleSidebar}
         >
@@ -95,7 +94,6 @@ export default function Header({
         <b>{activeNav}</b>
       </div>
       <div className="flex items-center [gap:20px] max-[760px]:gap-3">
-        <ThemeToggle />
         <label className="flex items-center gap-2 [color:#aaa9a8] [border-bottom:1px_solid_var(--line)] [padding:6px_0] [&_input]:border-0 [&_input]:[outline:0] [&_input]:[background:transparent] [&_input]:[width:130px] [&_input]:[font-size:11px] [&_kbd]:[border:1px_solid_var(--line)] [&_kbd]:[border-radius:4px] [&_kbd]:[padding:1px_5px] [&_kbd]:[color:#a5a3a0] [&_kbd]:[font-size:9px] max-[760px]:[display:none] dark:text-muted dark:[&_input]:[background:transparent]">
           <Search size={16} />
           <input
@@ -116,11 +114,12 @@ export default function Header({
         />
         <Dropdown
           label="User menu"
+          menuClassName="max-[420px]:fixed max-[420px]:top-14 max-[420px]:right-4 max-[420px]:left-auto max-[420px]:max-w-[calc(100vw-2rem)]"
           trigger={({ open, onToggle, triggerRef }) => (
             <button
               ref={triggerRef}
               type="button"
-              className="grid h-9 w-9 place-items-center rounded-full border border-line bg-coral/15 text-xs font-bold text-ink hover:border-coral"
+              className="grid h-10 w-10 place-items-center rounded-full border border-line bg-coral/15 text-xs font-bold text-ink hover:border-coral"
               aria-label="Open user menu"
               aria-haspopup="menu"
               aria-expanded={open}

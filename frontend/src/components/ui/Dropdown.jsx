@@ -5,6 +5,7 @@ export default function Dropdown({
   label,
   children,
   className = "",
+  menuClassName = "",
   align = "right",
 }) {
   const [open, setOpen] = useState(false);
@@ -38,7 +39,7 @@ export default function Dropdown({
       })}
       {open && (
         <div
-          className={`absolute top-[calc(100%+8px)] z-20 min-w-[220px] rounded-[var(--radius-md)] border border-line bg-paper p-2 text-ink shadow-[var(--shadow)] ${align === "left" ? "left-0" : "right-0"}`}
+          className={`absolute top-[calc(100%+8px)] z-20 min-w-[220px] rounded-[var(--radius-md)] border border-line bg-paper p-2 text-ink shadow-[var(--shadow)] ${align === "left" ? "left-0" : "right-0"} ${menuClassName}`}
           role="menu"
           aria-label={label}
           onClick={(event) => {

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import Team from "../models/Team.js";
+import Project from "../models/Project.js";
 import WorkspaceTeam from "../models/WorkspaceTeam.js";
 import User from "../models/User.js";
 import ActivityLog from "../models/ActivityLog.js";
@@ -11,6 +12,8 @@ import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler, validate } from "../middleware/validate.js";
 import { loadTeamMembership } from "../middleware/membership.js";
 import { deleteWorkspaceData } from "../services/deleteProjectData.js";
+import { passwordSchema } from "../validation/password.js";
+import { issueEmailVerification } from "../services/emailVerification.js";
 
 const router = Router();
 const validTimeZone = (timezone) => {
@@ -132,7 +135,7 @@ router.post(
     z.object({
       name: z.string().trim().min(2).max(80).optional(),
       email: z.string().email(),
-      password: z.string().min(8).max(100).optional(),
+      password: passwordSchema.optional(),
       role: z.enum(["ADMIN", "TEAM_LEAD", "MEMBER"]).default("MEMBER"),
     }).transform((values) => ({
       ...values,
@@ -150,6 +153,7 @@ router.post(
         .status(403)
         .json({ success: false, message: "Only the owner can create admins" });
     let user = await User.findOne({ email: req.body.email });
+    const isNewAccount = !user;
     if (!user && (!req.body.name || !req.body.password))
       return res.status(422).json({
         success: false,
@@ -160,7 +164,10 @@ router.post(
         name: req.body.name,
         email: req.body.email,
         passwordHash: await bcrypt.hash(req.body.password, 12),
+        mustChangePassword: true,
+        emailVerifiedAt: null,
       });
+    if (isNewAccount) await issueEmailVerification(user);
     const existingMember = req.team.members.find(
       (member) => member.user.toString() === user._id.toString(),
     );
@@ -193,10 +200,16 @@ router.post(
       existingMember.role = req.body.role;
       await req.team.save();
       if (previousRole === "TEAM_LEAD" && req.body.role !== "TEAM_LEAD") {
-        await WorkspaceTeam.updateMany(
-          { workspace: req.team._id, lead: user._id },
-          { $set: { lead: null } },
-        );
+        await Promise.all([
+          WorkspaceTeam.updateMany(
+            { workspace: req.team._id, lead: user._id },
+            { $set: { lead: null } },
+          ),
+          Project.updateMany(
+            { team: req.team._id, teamLeads: user._id },
+            { $pull: { teamLeads: user._id } },
+          ),
+        ]);
       }
       const notification = await Notification.create({
         user: user._id,
@@ -323,10 +336,16 @@ router.patch(
     target.role = req.body.role;
     await req.team.save();
     if (target.role !== "TEAM_LEAD") {
-      await WorkspaceTeam.updateMany(
-        { workspace: req.team._id, lead: target.user },
-        { $set: { lead: null } },
-      );
+      await Promise.all([
+        WorkspaceTeam.updateMany(
+          { workspace: req.team._id, lead: target.user },
+          { $set: { lead: null } },
+        ),
+        Project.updateMany(
+          { team: req.team._id, teamLeads: target.user },
+          { $pull: { teamLeads: target.user } },
+        ),
+      ]);
     }
     const notification = await Notification.create({
       user: target.user,

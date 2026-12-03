@@ -5,6 +5,8 @@ import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../middleware/validate.js";
 import {
   loadProjectAccess,
+  projectTaskFilter,
+  requireProjectAccess,
   requireTaskAccess,
 } from "../middleware/membership.js";
 
@@ -13,15 +15,15 @@ router.use(requireAuth);
 router.get(
   "/project/:projectId",
   loadProjectAccess,
+  requireProjectAccess,
   asyncHandler(async (req, res) => {
     const page = Math.max(Number(req.query.page) || 1, 1);
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
     const filter = { project: req.project._id };
-    if (req.membership.role === "MEMBER") {
-      const taskIds = await Task.find({
-        project: req.project._id,
-        assignee: req.user._id,
-      }).distinct("_id");
+    if (["MEMBER", "TEAM_LEAD"].includes(req.membership.role)) {
+      const taskIds = await Task.find(await projectTaskFilter(req)).distinct(
+        "_id",
+      );
       filter.$or = [{ task: null }, { task: { $in: taskIds } }];
     }
     const [items, total] = await Promise.all([

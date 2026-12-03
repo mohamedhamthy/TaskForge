@@ -9,6 +9,9 @@ import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler, validate } from "../middleware/validate.js";
 import {
   loadProjectAccess,
+  loadTeamMembership,
+  projectTaskFilter,
+  requireProjectAccess,
   requireTaskAccess,
 } from "../middleware/membership.js";
 import { deleteTaskData } from "../services/deleteProjectData.js";
@@ -27,16 +30,50 @@ const taskInput = z.object({
   dueDate: z.coerce.date().nullable().optional(),
   position: z.number().min(0).optional(),
 });
+const canReviewTask = async (req) => {
+  if (["OWNER", "ADMIN"].includes(req.membership.role)) return true;
+  if (req.membership.role !== "TEAM_LEAD") return false;
+  const userId = req.user._id.toString();
+  const isProjectLead = req.project.teamLeads.some(
+    (member) => member.toString() === userId,
+  );
+  if (isProjectLead) return true;
+  return Boolean(
+    req.task.team &&
+      (await WorkspaceTeam.exists({
+        _id: req.task.team,
+        workspace: req.team._id,
+        lead: req.user._id,
+      })),
+  );
+};
+const emitTaskEvent = (req, event, task) => {
+  const projectId = task.project.toString();
+  req.app
+    .get("io")
+    ?.to(`project:${projectId}`)
+    .to(`task:${task._id}`)
+    .emit(event, task);
+};
 router.use(requireAuth);
 router.get(
-  "/project/:projectId",
-  loadProjectAccess,
+  "/workspace/:workspaceId",
+  loadTeamMembership,
   asyncHandler(async (req, res) => {
-    const filter = { project: req.project._id };
+    const page = Math.max(Number.parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(
+      Math.max(Number.parseInt(req.query.limit, 10) || 100, 1),
+      100,
+    );
+    const projectIds = await Project.find({ team: req.team._id }).distinct(
+      "_id",
+    );
+    const filter = { project: { $in: projectIds } };
+
     if (req.membership.role === "MEMBER") {
       filter.assignee = req.user._id;
     } else if (req.membership.role === "TEAM_LEAD") {
-      const [teamIds, projectIds] = await Promise.all([
+      const [teamIds, projectLeadIds] = await Promise.all([
         WorkspaceTeam.find({
           workspace: req.team._id,
           lead: req.user._id,
@@ -49,9 +86,36 @@ router.get(
       filter.$or = [
         { team: { $in: teamIds } },
         { assignee: req.user._id },
-        { project: { $in: projectIds } },
+        { project: { $in: projectLeadIds } },
       ];
     }
+
+    const results = await Task.find(filter)
+      .populate("assignee createdBy", "name email avatar")
+      .populate("project", "name")
+      .sort({ status: 1, position: 1, _id: 1 })
+      .skip((page - 1) * limit)
+      .limit(limit + 1);
+    const hasMore = results.length > limit;
+    const tasks = hasMore ? results.slice(0, limit) : results;
+    res.json({
+      success: true,
+      data: tasks,
+      pagination: {
+        page,
+        limit,
+        hasMore,
+        nextPage: hasMore ? page + 1 : null,
+      },
+    });
+  }),
+);
+router.get(
+  "/project/:projectId",
+  loadProjectAccess,
+  requireProjectAccess,
+  asyncHandler(async (req, res) => {
+    const filter = await projectTaskFilter(req);
     if (req.query.status) filter.status = req.query.status;
     if (req.query.priority) filter.priority = req.query.priority;
     if (req.query.search) filter.$text = { $search: req.query.search };
@@ -85,6 +149,7 @@ router.get(
 router.post(
   "/project/:projectId",
   loadProjectAccess,
+  requireProjectAccess,
   validate(
     taskInput.pick({
       title: true,
@@ -179,10 +244,12 @@ router.post(
         ?.to(`user:${task.assignee}`)
         .emit("notification.created", notification);
     }
-    res.status(201).json({
-      success: true,
-      data: await task.populate("assignee createdBy", "name email avatar"),
-    });
+    const populatedTask = await task.populate(
+      "assignee createdBy",
+      "name email avatar",
+    );
+    emitTaskEvent(req, "task.created", populatedTask);
+    res.status(201).json({ success: true, data: populatedTask });
   }),
 );
 router.patch(
@@ -322,6 +389,7 @@ router.patch(
     const previousAssignee = req.task.assignee?.toString();
     Object.assign(req.task, req.body);
     await req.task.save();
+    emitTaskEvent(req, "task.updated", req.task);
     await ActivityLog.create({
       user: req.user._id,
       team: req.team._id,
@@ -380,6 +448,10 @@ router.delete(
         success: false,
         message: "Only workspace admins or the assigned team lead can delete tasks",
       });
+    emitTaskEvent(req, "task.deleted", {
+      _id: req.task._id,
+      project: req.project._id,
+    });
     await deleteTaskData([req.task._id]);
     res.status(204).send();
   }),
@@ -443,10 +515,7 @@ router.patch(
         position: req.body.position,
       },
     });
-    req.app
-      .get("io")
-      ?.to(`project:${req.project._id}`)
-      .emit("task.moved", req.task);
+    emitTaskEvent(req, "task.moved", req.task);
     res.json({ success: true, data: req.task });
   }),
 );
@@ -477,6 +546,7 @@ router.post(
       });
     req.task.reviewSubmittedAt = new Date();
     await req.task.save();
+    emitTaskEvent(req, "task.updated", req.task);
     await ActivityLog.create({
       user: req.user._id,
       team: req.team._id,
@@ -537,21 +607,7 @@ router.post(
   requireTaskAccess,
   validate(z.object({ feedback: z.string().trim().min(2).max(3000) })),
   asyncHandler(async (req, res) => {
-    const isProjectLead = req.project.teamLeads.some(
-      (member) => member.toString() === req.user._id.toString(),
-    );
-    const isTeamLead =
-      req.task.team &&
-      (await WorkspaceTeam.exists({
-        _id: req.task.team,
-        workspace: req.team._id,
-        lead: req.user._id,
-      }));
-    if (
-      !isProjectLead &&
-      !isTeamLead &&
-      !["OWNER", "ADMIN"].includes(req.membership.role)
-    )
+    if (!(await canReviewTask(req)))
       return res.status(403).json({
         success: false,
         message: "Only a project team leader can request changes",
@@ -561,6 +617,7 @@ router.post(
     req.task.reviewedBy = req.user._id;
     req.task.reviewedAt = new Date();
     await req.task.save();
+    emitTaskEvent(req, "task.updated", req.task);
     await ActivityLog.create({
       user: req.user._id,
       team: req.team._id,
@@ -601,21 +658,7 @@ router.post(
   requireTaskAccess,
   validate(z.object({ feedback: z.string().trim().max(3000).optional() })),
   asyncHandler(async (req, res) => {
-    const isProjectLead = req.project.teamLeads.some(
-      (member) => member.toString() === req.user._id.toString(),
-    );
-    const isTeamLead =
-      req.task.team &&
-      (await WorkspaceTeam.exists({
-        _id: req.task.team,
-        workspace: req.team._id,
-        lead: req.user._id,
-      }));
-    if (
-      !isProjectLead &&
-      !isTeamLead &&
-      !["OWNER", "ADMIN"].includes(req.membership.role)
-    )
+    if (!(await canReviewTask(req)))
       return res.status(403).json({
         success: false,
         message: "Only a project team leader can approve tasks",
@@ -625,6 +668,7 @@ router.post(
     req.task.reviewedBy = req.user._id;
     req.task.reviewedAt = new Date();
     await req.task.save();
+    emitTaskEvent(req, "task.updated", req.task);
     await ActivityLog.create({
       user: req.user._id,
       team: req.team._id,

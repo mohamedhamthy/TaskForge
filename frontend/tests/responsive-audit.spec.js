@@ -1,0 +1,470 @@
+import { Buffer } from "node:buffer";
+import { expect, test } from "@playwright/test";
+
+const viewports = [
+  [320, 568],
+  [375, 667],
+  [430, 932],
+  [768, 1024],
+  [1024, 768],
+  [1366, 768],
+  [1440, 900],
+  [1920, 1080],
+];
+
+const userId = "aaaaaaaaaaaaaaaaaaaaaaaa";
+const workspaceId = "111111111111111111111111";
+const projectId = "222222222222222222222222";
+const user = {
+  id: userId,
+  name: "Responsive QA Owner",
+  email: "qa@example.test",
+  emailVerified: true,
+  mustChangePassword: false,
+};
+const workspace = {
+  _id: workspaceId,
+  name: "Responsive QA Workspace",
+  owner: userId,
+  members: [{ user: userId, role: "OWNER" }],
+  settings: { weekStartsOn: 1 },
+};
+const project = {
+  _id: projectId,
+  name: "Responsive QA Project",
+  team: workspaceId,
+  members: [userId],
+  teamLeads: [],
+  status: "ACTIVE",
+};
+
+function makeTasks() {
+  const today = new Date();
+  const currentMonth = new Date(today.getFullYear(), today.getMonth(), 15);
+  const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 15);
+  return [
+    ["333333333333333333333331", "Backlog responsive task", "BACKLOG", "LOW", null],
+    [
+      "333333333333333333333332",
+      "Review onboarding and mobile readiness",
+      "TODO",
+      "HIGH",
+      currentMonth,
+    ],
+    [
+      "333333333333333333333333",
+      "Check tablet layout and task details",
+      "IN_PROGRESS",
+      "MEDIUM",
+      new Date(today.getFullYear(), today.getMonth(), Math.min(today.getDate() + 1, 28)),
+    ],
+    [
+      "333333333333333333333334",
+      "Review calendar and agenda layout",
+      "REVIEW",
+      "URGENT",
+      nextMonth,
+    ],
+    ["333333333333333333333335", "Completed responsive task", "DONE", "LOW", null],
+  ].map(([
+    _id,
+    title,
+    status,
+    priority,
+    dueDate,
+  ]) => ({
+    _id,
+    title,
+    description: "Mocked responsive audit task description.",
+    status,
+    priority,
+    project: projectId,
+    assignee: { _id: userId, name: user.name },
+    createdBy: { _id: userId, name: user.name },
+    dueDate: dueDate?.toISOString() || null,
+    labels: ["Responsive"],
+    updatedAt: today.toISOString(),
+  }));
+}
+
+async function installApiMocks(
+  page,
+  { emailVerified = true, authenticated = true } = {},
+) {
+  const tasks = makeTasks();
+  await page.route("**/api/**", async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    let payload = { success: true, data: [] };
+
+    if (pathname.endsWith("/auth/me")) {
+      payload = {
+        success: true,
+        data: { user: { ...user, emailVerified } },
+      };
+    } else if (pathname.endsWith("/auth/verify-email")) {
+      payload = { success: true, data: { email: user.email } };
+    } else if (pathname.endsWith("/notifications")) {
+      payload = { success: true, data: [] };
+    } else if (
+      pathname.includes("/workspaces/") &&
+      pathname.endsWith("/teams")
+    ) {
+      payload = { success: true, data: [] };
+    } else if (pathname.endsWith("/teams")) {
+      payload = { success: true, data: [workspace] };
+    } else if (pathname.endsWith("/members")) {
+      payload = {
+        success: true,
+        data: [{ user: { _id: userId, name: user.name, email: user.email }, role: "OWNER" }],
+      };
+    } else if (pathname.endsWith("/projects")) {
+      payload = { success: true, data: [project] };
+    } else if (pathname.includes("/tasks/workspace/")) {
+      payload = {
+        success: true,
+        data: tasks,
+        pagination: { page: 1, limit: 100, hasMore: false, nextPage: null },
+      };
+    } else if (/\/tasks\/[a-f\d]{24}$/i.test(pathname)) {
+      payload = { success: true, data: tasks[1] };
+    }
+
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(payload),
+    });
+  });
+  if (authenticated) {
+    await page.addInitScript(() =>
+      localStorage.setItem("taskforge_token", "responsive-audit-mock-token"),
+    );
+  }
+}
+
+async function expectNoPageOverflow(page, width) {
+  const dimensions = await page.evaluate(() => ({
+    documentWidth: document.documentElement.scrollWidth,
+    documentClientWidth: document.documentElement.clientWidth,
+    bodyWidth: document.body.scrollWidth,
+  }));
+  expect(
+    dimensions.documentWidth,
+    `Unexpected document overflow at ${width}px: ${JSON.stringify(dimensions)}`,
+  ).toBeLessThanOrEqual(dimensions.documentClientWidth);
+}
+
+async function saveScreenshot(page, testInfo, name) {
+  const { width, height } = page.viewportSize();
+  await page.screenshot({
+    path: testInfo.outputPath(`${name}-${width}x${height}.png`),
+    fullPage: name === "login" || name === "registration",
+  });
+}
+
+test("login and registration stay within every requested viewport", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Email")).toBeVisible();
+  for (const [width, height] of viewports) {
+    await page.setViewportSize({ width, height });
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "login");
+    await page.getByRole("button", { name: "Register" }).click();
+    await expect(page.getByLabel("Full name")).toBeVisible();
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "registration");
+    await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
+    await expect(page.getByLabel("Email")).toBeVisible();
+  }
+});
+
+test("email verification pages fit every requested viewport", async ({
+  page,
+}, testInfo) => {
+  await installApiMocks(page, { authenticated: false });
+  for (const [width, height] of viewports) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?verifyEmail=responsive-audit-token");
+    await expect(page.getByRole("heading", { name: "Email verification" })).toBeVisible();
+    await expect(
+      page.getByRole("status").getByText("Your email address has been verified."),
+    ).toBeVisible();
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "email-verification");
+  }
+
+  await installApiMocks(page, { emailVerified: false });
+  for (const [width, height] of viewports) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "verification-prompt");
+  }
+});
+
+test("dashboard, list, calendar, navigation, and account settings are responsive", async ({
+  page,
+}, testInfo) => {
+  const pageErrors = [];
+  const consoleErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  await installApiMocks(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /Good morning, Responsive/ })).toBeVisible();
+
+  for (const [width, height] of viewports) {
+    await page.setViewportSize({ width, height });
+    for (const label of ["Notifications", "Open user menu"]) {
+      const bounds = await page.getByRole("button", { name: label }).boundingBox();
+      expect(bounds.width, `${label} target width at ${width}px`).toBeGreaterThanOrEqual(40);
+      expect(bounds.height, `${label} target height at ${width}px`).toBeGreaterThanOrEqual(40);
+    }
+    if (width <= 760) {
+      const navigationTarget = await page
+        .getByRole("button", { name: "Open navigation" })
+        .boundingBox();
+      expect(navigationTarget.width).toBeGreaterThanOrEqual(40);
+      expect(navigationTarget.height).toBeGreaterThanOrEqual(40);
+    }
+    await page.getByRole("button", { name: "Board view" }).click();
+    await expect(page.getByRole("button", { name: "Board view" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "dashboard");
+
+    if (width <= 760) {
+      await page.getByRole("button", { name: "Open navigation" }).click();
+      await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
+      await page.getByRole("button", { name: "Calendar", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Task calendar" })).toBeVisible();
+    } else {
+      await page.getByRole("button", { name: "Calendar", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Task calendar" })).toBeVisible();
+    }
+
+    await page.getByRole("button", { name: "Month", exact: true }).click();
+    await expect(page.getByRole("grid", { name: "Month calendar" })).toBeVisible();
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "calendar-month");
+    await page.getByRole("button", { name: "Agenda", exact: true }).click();
+    await expect(
+      page
+        .locator('[aria-label="Agenda tasks"] button')
+        .filter({ hasText: "Review onboarding and mobile readiness" }),
+    ).toBeVisible();
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "calendar-agenda");
+    await page.getByRole("button", { name: "Week", exact: true }).click();
+    await expect(page.getByRole("grid", { name: "Week calendar" })).toBeVisible();
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "calendar-week");
+
+    await page.getByRole("button", { name: "Open navigation" }).isVisible().then(async (isVisible) => {
+      if (isVisible) {
+        await page.getByRole("button", { name: "Open navigation" }).click();
+        await page.getByRole("button", { name: "Overview" }).click();
+      } else {
+        await page.getByRole("button", { name: "Overview" }).click();
+      }
+    });
+    await page.getByRole("button", { name: "List view" }).click();
+    await expect(page.getByRole("columnheader", { name: "Task" })).toBeVisible();
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "list");
+
+    await page.getByRole("button", { name: "Open navigation" }).isVisible().then(async (isVisible) => {
+      if (isVisible) {
+        await page.getByRole("button", { name: "Open navigation" }).click();
+        await page.getByRole("button", { name: "Settings" }).click();
+      } else {
+        await page.getByRole("button", { name: "Settings" }).click();
+      }
+    });
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "settings");
+    await page.getByRole("button", { name: "Close settings" }).click();
+  }
+  expect(pageErrors).toEqual([]);
+  await testInfo.attach("browser-console-errors.json", {
+    body: Buffer.from(JSON.stringify(consoleErrors, null, 2)),
+    contentType: "application/json",
+  });
+  expect(
+    consoleErrors.filter(
+      (message) =>
+        !/websocket|socket\.io|ERR_CONNECTION_REFUSED/i.test(message),
+    ),
+  ).toEqual([]);
+});
+
+test("task dialogs and task details fit mobile, tablet, and desktop", async ({
+  page,
+}, testInfo) => {
+  const pageErrors = [];
+  const consoleErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  const snapshots = [
+    [320, 568],
+    [375, 667],
+    [430, 932],
+    [768, 1024],
+    [1024, 768],
+    [1366, 768],
+    [1440, 900],
+    [1920, 1080],
+  ];
+  await installApiMocks(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /Good morning, Responsive/ })).toBeVisible();
+
+  for (const [width, height] of snapshots) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "New task" }).click();
+    const createDialog = page.locator("form.modal-form");
+    await expect(createDialog).toBeVisible();
+    const createBounds = await createDialog.boundingBox();
+    expect(createBounds.x).toBeGreaterThanOrEqual(0);
+    expect(createBounds.x + createBounds.width).toBeLessThanOrEqual(width + 1);
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "create-task");
+    await createDialog.getByRole("button", { name: "Cancel" }).click();
+
+    await page.getByRole("heading", { name: "Review onboarding and mobile readiness" }).click();
+    const details = page.locator(".modal-backdrop").last().locator("section");
+    await expect(details).toBeVisible();
+    const detailsBounds = await details.boundingBox();
+    expect(detailsBounds.x).toBeGreaterThanOrEqual(0);
+    expect(detailsBounds.x + detailsBounds.width).toBeLessThanOrEqual(width + 1);
+    const closeButton = await page
+      .getByRole("button", { name: "Close task details" })
+      .boundingBox();
+    expect(closeButton.width).toBeGreaterThanOrEqual(40);
+    expect(closeButton.height).toBeGreaterThanOrEqual(40);
+    expect(closeButton.x).toBeGreaterThanOrEqual(detailsBounds.x);
+    expect(closeButton.x + closeButton.width).toBeLessThanOrEqual(
+      detailsBounds.x + detailsBounds.width,
+    );
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "task-details");
+    await page.getByRole("button", { name: "Close task details" }).click();
+  }
+  expect(pageErrors).toEqual([]);
+  await testInfo.attach("browser-console-errors.json", {
+    body: Buffer.from(JSON.stringify(consoleErrors, null, 2)),
+    contentType: "application/json",
+  });
+  expect(
+    consoleErrors.filter(
+      (message) =>
+        !/websocket|socket\.io|ERR_CONNECTION_REFUSED/i.test(message),
+    ),
+  ).toEqual([]);
+});
+
+test("notification, member, and team dialogs remain on screen", async ({
+  page,
+}, testInfo) => {
+  const pageErrors = [];
+  const consoleErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  await installApiMocks(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /Good morning, Responsive/ })).toBeVisible();
+
+  for (const [width, height] of viewports) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "Notifications" }).click();
+    const notificationPanel = page.locator("#notification-panel");
+    await expect(notificationPanel).toBeVisible();
+    const notificationBounds = await notificationPanel.boundingBox();
+    expect(notificationBounds.x).toBeGreaterThanOrEqual(0);
+    expect(notificationBounds.x + notificationBounds.width).toBeLessThanOrEqual(
+      width + 1,
+    );
+    expect(notificationBounds.y).toBeGreaterThanOrEqual(0);
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "notifications");
+    await page.getByRole("button", { name: "Notifications" }).click();
+
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Manage workspace teams" }).click();
+    const teamsDialog = page.getByRole("dialog", { name: "Teams and team leads" });
+    await expect(teamsDialog).toBeVisible();
+    const teamsBounds = await teamsDialog.boundingBox();
+    expect(teamsBounds.x).toBeGreaterThanOrEqual(0);
+    expect(teamsBounds.x + teamsBounds.width).toBeLessThanOrEqual(width + 1);
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "workspace-teams");
+    await page.getByRole("button", { name: "Close teams" }).click();
+
+    await page.getByRole("button", { name: "Team members" }).click();
+    const membersDialog = page.getByRole("dialog", { name: "Team members" });
+    await expect(membersDialog).toBeVisible();
+    const membersBounds = await membersDialog.boundingBox();
+    expect(membersBounds.x).toBeGreaterThanOrEqual(0);
+    expect(membersBounds.x + membersBounds.width).toBeLessThanOrEqual(width + 1);
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "team-members");
+    await page.getByRole("button", { name: "Close team members" }).click();
+  }
+  expect(pageErrors).toEqual([]);
+  await testInfo.attach("browser-console-errors.json", {
+    body: Buffer.from(JSON.stringify(consoleErrors, null, 2)),
+    contentType: "application/json",
+  });
+  expect(
+    consoleErrors.filter(
+      (message) =>
+        !/websocket|socket\.io|ERR_CONNECTION_REFUSED/i.test(message),
+    ),
+  ).toEqual([]);
+});
+
+test("activity dialog and profile menu stay within the viewport", async ({
+  page,
+}, testInfo) => {
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await installApiMocks(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /Good morning, Responsive/ })).toBeVisible();
+
+  for (const [width, height] of viewports) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "View all" }).click();
+    const activityDialog = page.locator(".modal-backdrop").last().locator("section");
+    await expect(activityDialog.getByRole("heading", { name: "Recent activity" })).toBeVisible();
+    const activityBounds = await activityDialog.boundingBox();
+    expect(activityBounds.x).toBeGreaterThanOrEqual(0);
+    expect(activityBounds.x + activityBounds.width).toBeLessThanOrEqual(width + 1);
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "activity");
+    await page.getByRole("button", { name: "Close activity" }).click();
+
+    await page.getByRole("button", { name: "Open user menu" }).click();
+    const profileMenu = page.getByRole("menu", { name: "User menu" });
+    await expect(profileMenu).toBeVisible();
+    const menuBounds = await profileMenu.boundingBox();
+    expect(menuBounds.x).toBeGreaterThanOrEqual(0);
+    expect(menuBounds.x + menuBounds.width).toBeLessThanOrEqual(width + 1);
+    await expectNoPageOverflow(page, width);
+    await saveScreenshot(page, testInfo, "profile-menu");
+    await page.keyboard.press("Escape");
+  }
+  expect(pageErrors).toEqual([]);
+});

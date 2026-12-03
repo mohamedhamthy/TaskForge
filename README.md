@@ -62,9 +62,10 @@ Run these commands from the repository root in PowerShell.
    | `PORT` | API port; defaults to `5000` |
    | `MONGODB_URI` | MongoDB connection string |
    | `JWT_SECRET` | Secret used to sign authentication tokens; must be changed from the example |
-   | `CLIENT_ORIGIN` | Allowed frontend origin; defaults to `http://127.0.0.1:5173` |
-   | `FRONTEND_URL` | Frontend URL used to build invitation links |
-   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Optional SMTP delivery for workspace invitations; links can be shared manually when omitted |
+   | `CLIENT_ORIGIN` | Comma-separated allowed frontend origins; defaults to `http://localhost:5173,http://127.0.0.1:5173` |
+   | `TRUSTED_PROXIES` | Optional comma-separated trusted proxy IPs/CIDRs; unset means forwarded IP headers are ignored |
+   | `FRONTEND_URL` | Frontend URL used to build invitation and email-verification links |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | SMTP delivery for workspace invitations and account verification; required in production |
    | `NODE_ENV` | Runtime environment, usually `development` locally |
 
 4. The frontend works with local API and Socket.IO URLs during development. To override them, copy the frontend example and edit the values:
@@ -195,7 +196,17 @@ Generate public domains for both services, set the frontend variable before its 
 - **MongoDB connection error:** Start the local service or Docker container, verify the URI and port, or check Atlas credentials and network access.
 - **Frontend cannot reach the API:** Confirm the backend is running and `VITE_API_URL` points to its `/api` endpoint. Restart Vite after changing a frontend `.env` file.
 - **Production frontend build fails:** Set `VITE_API_URL` in the Railway frontend service before building.
-- **CORS error:** Make sure the frontend's exact origin (including hostname and port) is included in `CLIENT_ORIGIN`. The API allows common localhost and `127.0.0.1` Vite development ports only outside production.
+- **CORS error:** Make sure the frontend's exact origin (including hostname and port) is included in `CLIENT_ORIGIN`. Development defaults allow `localhost` and `127.0.0.1` on port `5173`; set other development ports explicitly. Production requires an explicit HTTPS origin.
+
+## Browser tests
+
+With MongoDB available at `127.0.0.1:27017`, run the isolated TaskForge browser suite from `frontend`:
+
+```powershell
+npm run test:e2e
+```
+
+The suite launches local API and Vite servers, creates a uniquely named test database, and removes only that database after the run. Install the Chromium browser once with `npx playwright install chromium`.
 - **Port already in use:** Stop the other process using the port or change the backend `PORT`. If changing the backend port, update the frontend API and Socket.IO URLs too.
 
 ## More information

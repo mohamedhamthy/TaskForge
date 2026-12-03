@@ -390,15 +390,24 @@ export function CreateProjectModal({
   saving,
   projectForm,
   setProjectForm,
+  editingProject = null,
 }) {
   return (
     <Modal
-      eyebrow="OWNER ACTION"
-      title="Create project"
+      eyebrow={editingProject ? "PROJECT SETTINGS" : "OWNER ACTION"}
+      title={editingProject ? "Edit project" : "Create project"}
       onClose={onClose}
       onSubmit={onSubmit}
       submitting={saving}
-      submitLabel={saving ? "Creating..." : "Create project"}
+      submitLabel={
+        saving
+          ? editingProject
+            ? "Saving..."
+            : "Creating..."
+          : editingProject
+            ? "Save changes"
+            : "Create project"
+      }
     >
       <FormField label="Project name">
         <input

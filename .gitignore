@@ -29,6 +29,7 @@ dist-ssr
 
 # Playwright
 /test-results/
+/frontend/test-results/
 /playwright-report/
 /blob-report/
 /playwright/.cache/

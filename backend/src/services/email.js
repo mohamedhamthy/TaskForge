@@ -50,3 +50,21 @@ export async function sendWorkspaceInvitation({ to, workspaceName, url }) {
   });
   return { sent: true };
 }
+
+export async function sendEmailVerification({ to, url }) {
+  const mailer = getTransporter();
+  if (!mailer) return { sent: false, reason: "SMTP is not configured" };
+
+  const from = process.env.SMTP_FROM?.trim();
+  if (!from) throw new Error("SMTP_FROM is required when SMTP is configured");
+  const safeUrl = escapeHtml(url);
+
+  await mailer.sendMail({
+    from,
+    to,
+    subject: "Verify your TaskForge email address",
+    text: `Verify your TaskForge email address: ${url}\nThis link expires in 24 hours and can only be used once.`,
+    html: `<p>Verify your TaskForge email address.</p><p><a href="${safeUrl}">Verify email</a></p><p>This link expires in 24 hours and can only be used once.</p>`,
+  });
+  return { sent: true };
+}

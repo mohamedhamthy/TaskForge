@@ -77,17 +77,19 @@ export default function AuthScreen({ invitationToken = "" }) {
       if (Object.keys(errors).length) return;
 
       try {
-        await createAccount({
+        const registration = await createAccount({
           name: form.name.trim(),
           email: form.email.trim(),
           password: form.password,
           confirmPassword: form.confirmPassword,
         });
-        if (invitationToken) {
-          await login({ email: form.email.trim(), password: form.password });
-          return;
-        }
-        setSuccess("Registration successful! Sign in to create your workspace.");
+        setSuccess(
+          registration.emailSent
+            ? invitationToken
+              ? "Account created. Verify your email, then sign in to accept the invitation."
+              : "Account created. Verify your email, then sign in to continue."
+            : "Account created, but verification email delivery failed. Sign in later to request another email.",
+        );
         setForm((current) => ({
           ...current,
           name: "",

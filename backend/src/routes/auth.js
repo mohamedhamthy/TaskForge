@@ -5,16 +5,13 @@ import { z } from "zod";
 import User from "../models/User.js";
 import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler, validate } from "../middleware/validate.js";
+import { passwordSchema } from "../validation/password.js";
+import {
+  hashVerificationToken,
+  issueEmailVerification,
+} from "../services/emailVerification.js";
 
 const router = Router();
-const password = z
-  .string()
-  .min(8)
-  .max(100)
-  .regex(/[A-Z]/, "Password must include an uppercase letter")
-  .regex(/[a-z]/, "Password must include a lowercase letter")
-  .regex(/[0-9]/, "Password must include a number")
-  .regex(/[^A-Za-z0-9]/, "Password must include a special character");
 const registration = z
   .object({
     name: z.string().trim().min(1, "Full name is required").max(80),
@@ -24,7 +21,7 @@ const registration = z
       .max(254)
       .email()
       .transform((email) => email.toLowerCase()),
-    password,
+    password: passwordSchema,
     confirmPassword: z.string().min(1, "Confirm your password").max(100),
   })
   .refine((values) => values.password === values.confirmPassword, {
@@ -43,7 +40,7 @@ const credentials = z.object({
 const passwordChange = z
   .object({
     currentPassword: z.string().min(1).max(100),
-    newPassword: password,
+    newPassword: passwordSchema,
   })
   .refine((values) => values.currentPassword !== values.newPassword, {
     path: ["newPassword"],
@@ -61,6 +58,7 @@ const safeUser = (user) => ({
   email: user.email,
   avatar: user.avatar,
   mustChangePassword: user.mustChangePassword,
+  emailVerified: Boolean(user.emailVerifiedAt),
 });
 
 router.post(
@@ -74,6 +72,7 @@ router.post(
         name: req.body.name,
         email: req.body.email,
         passwordHash,
+        emailVerifiedAt: null,
       });
     } catch (error) {
       if (error.code === 11000 && error.keyPattern?.email) {
@@ -83,10 +82,69 @@ router.post(
       }
       throw error;
     }
+    const emailSent = await issueEmailVerification(user);
     res.status(201).json({
       success: true,
-      message: "Registration successful. You can now sign in.",
-      data: { user: safeUser(user), token: tokenFor(user) },
+      message: emailSent
+        ? "Registration successful. Verify your email before signing in."
+        : "Registration successful, but the verification email could not be sent. Sign in later to request another.",
+      data: { user: safeUser(user), token: tokenFor(user), emailSent },
+    });
+  }),
+);
+
+router.post(
+  "/verify-email",
+  validate(z.object({ token: z.string().min(1).max(200) })),
+  asyncHandler(async (req, res) => {
+    const user = await User.findOneAndUpdate(
+      {
+        emailVerificationTokenHash: hashVerificationToken(req.body.token),
+        emailVerificationExpiresAt: { $gt: new Date() },
+        emailVerifiedAt: null,
+      },
+      {
+        $set: { emailVerifiedAt: new Date() },
+        $unset: {
+          emailVerificationTokenHash: "",
+          emailVerificationExpiresAt: "",
+        },
+      },
+      { new: true },
+    ).select("email");
+    if (!user)
+      return res.status(410).json({
+        success: false,
+        message: "This verification link is invalid, expired, or already used",
+      });
+    res.json({
+      success: true,
+      message: "Email address verified",
+      data: { email: user.email },
+    });
+  }),
+);
+
+router.post(
+  "/email-verification/resend",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const user = await User.findById(req.user._id);
+    if (!user)
+      return res
+        .status(404)
+        .json({ success: false, message: "Account not found" });
+    const emailSent = user.emailVerifiedAt
+      ? false
+      : await issueEmailVerification(user);
+    res.json({
+      success: true,
+      message: user.emailVerifiedAt
+        ? "This email address is already verified"
+        : emailSent
+          ? "A new verification email has been sent"
+          : "The verification email could not be sent. Try again later.",
+      data: { emailSent },
     });
   }),
 );

@@ -21,7 +21,7 @@ async function request(path, options = {}) {
   } catch (error) {
     if (error instanceof TypeError)
       throw new Error(
-        "Unable to connect to TaskForge. Check that the API server is running and try again.",
+        "Unable to reach the TaskForge API. Confirm the API is running, VITE_API_URL points to it, and backend CLIENT_ORIGIN allows this site; browser network errors can also indicate a CORS block.",
         { cause: error },
       );
     throw error;
@@ -55,6 +55,13 @@ export const api = {
     }),
   logout: () => request("/auth/logout", { method: "POST" }),
   me: () => request("/auth/me"),
+  verifyEmail: (token) =>
+    request("/auth/verify-email", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
+  resendEmailVerification: () =>
+    request("/auth/email-verification/resend", { method: "POST" }),
   changePassword: (data) =>
     request("/auth/change-password", {
       method: "POST",
@@ -141,6 +148,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  updateProject: (projectId, data) =>
+    request(`/projects/${projectId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  deleteProject: (projectId) =>
+    request(`/projects/${projectId}`, { method: "DELETE" }),
   inviteToProject: (projectId, email, role = "MEMBER") =>
     request(`/projects/${projectId}/members`, {
       method: "POST",
@@ -149,6 +163,10 @@ export const api = {
   tasks: (projectId, params = "") =>
     request(
       `/tasks/project/${projectId}${params ? `?${params}` : ""}`,
+    ),
+  workspaceTasks: (workspaceId, page = 1, limit = 100) =>
+    request(
+      `/tasks/workspace/${workspaceId}?page=${page}&limit=${limit}`,
     ),
   createTask: (projectId, data) =>
     request(`/tasks/project/${projectId}`, {

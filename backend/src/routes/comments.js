@@ -12,6 +12,13 @@ import {
 
 const router = Router();
 router.use(requireAuth);
+const emitCommentEvent = (req, event, comment) => {
+  req.app
+    .get("io")
+    ?.to(`project:${req.project._id}`)
+    .to(`task:${req.task._id}`)
+    .emit(event, comment);
+};
 const loadTask = asyncHandler(async (req, res, next) => {
   const task = await Task.findById(req.params.taskId);
   if (!task)
@@ -72,10 +79,7 @@ router.post(
       action: "added a comment",
     });
     const populated = await comment.populate("user", "name avatar");
-    req.app
-      .get("io")
-      ?.to(`project:${req.project._id}`)
-      .emit("comment.created", populated);
+    emitCommentEvent(req, "comment.created", populated);
     res.status(201).json({ success: true, data: populated });
   }),
 );
@@ -93,9 +97,11 @@ router.patch(
       });
     req.comment.content = req.body.content;
     await req.comment.save();
+    const populatedComment = await req.comment.populate("user", "name avatar");
+    emitCommentEvent(req, "comment.updated", populatedComment);
     res.json({
       success: true,
-      data: await req.comment.populate("user", "name avatar"),
+      data: populatedComment,
     });
   }),
 );
@@ -110,6 +116,10 @@ router.delete(
         success: false,
         message: "You can only delete your own comments",
       });
+    emitCommentEvent(req, "comment.deleted", {
+      _id: req.comment._id,
+      task: req.task._id,
+    });
     await req.comment.deleteOne();
     res.status(204).send();
   }),

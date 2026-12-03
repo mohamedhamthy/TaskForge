@@ -25,9 +25,10 @@ Edit `backend\.env` before starting the API:
 | `PORT` | No | HTTP port; defaults to `5000` |
 | `MONGODB_URI` | Yes | MongoDB connection string; the example uses `mongodb://127.0.0.1:27017/taskforge` |
 | `JWT_SECRET` | Yes | Long, random secret for signing JWTs; use at least 32 characters in production |
-| `CLIENT_ORIGIN` | Production required | Comma-separated exact frontend origins; no origins are allowed by default |
-| `FRONTEND_URL` | No | Frontend URL used to create workspace invitation links |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | No | Configure all required SMTP settings to send invitation emails; otherwise share the returned secure link manually |
+| `CLIENT_ORIGIN` | Production required | Comma-separated exact frontend origins; locally defaults to `http://localhost:5173` and `http://127.0.0.1:5173` |
+| `TRUSTED_PROXIES` | No | Comma-separated trusted proxy IPs/CIDRs used to determine client IPs; unset means proxy headers are ignored |
+| `FRONTEND_URL` | No | Frontend URL used to create workspace invitation and email-verification links |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Production required | SMTP delivery for account-verification and workspace-invitation emails; without SMTP, registrations remain restricted until delivery can be retried |
 | `NODE_ENV` | No | Defaults to `development`; set to `production` when deployed |
 
 Never commit `.env` or use development secrets in production. For local MongoDB with Docker Desktop, start the container from the repository root:
@@ -89,17 +90,22 @@ All seeded accounts use the development-only password `TeamFlow123!`:
 ## Authentication and access
 
 - Registration requires a name, unique valid email, password of at least eight characters with uppercase and lowercase letters, a number, and a special character, plus a matching confirmation.
+- Registration requires email verification before workspace access. Verification tokens are single-use, hashed at rest, and expire after 24 hours; authenticated users can request a replacement email.
 - Public registration always creates an ordinary account. Roles are assigned only within a workspace; any authenticated user can create a workspace and becomes its `OWNER`.
 - Protected HTTP endpoints require the JWT returned by login or registration in the `Authorization: Bearer <token>` header.
 - Tokens expire after seven days. Logging out invalidates existing tokens for that account.
+- Login limits unsuccessful attempts by client IP, while registration has a separate per-IP limit. Configure only trusted reverse-proxy addresses in `TRUSTED_PROXIES`; never trust arbitrary forwarded headers.
 - Team roles are `OWNER`, `ADMIN`, `TEAM_LEAD`, and `MEMBER`. Workspace and project access is checked by the API; users only see workspaces where they are members.
 - Members can read and update only tasks assigned to them; team leads are scoped to their assigned teams; workspace admins manage workspace-wide work. Task-team and assignee relationships are validated by the API.
 - Workspace invitations use one-time, hashed tokens and expire after seven days. Acceptance requires authentication with the invited email address.
+- Admin-created accounts also require email verification and a password change before accessing workspace features.
 - Passwords are hashed with bcrypt. Password-reset responses for invited team members provide a temporary password, which the member must change.
 
 ## Tests
 
 Run `npm test` from the `backend` directory with MongoDB available at `127.0.0.1:27017`. The integration test starts the API with a random JWT secret, creates a uniquely named temporary database, verifies two-user isolation, invitation acceptance/revocation, team-lead and member task permissions, and scoped project cleanup, then drops only that temporary database.
+
+Run `npm run test:e2e` from `frontend` to execute the Playwright workflows. They use a separate uniquely named MongoDB database and local TaskForge servers.
 
 ## API routes
 
@@ -109,6 +115,8 @@ All routes below are prefixed with `/api`. Except for `GET /health`, authenticat
 | --- | --- | --- |
 | `GET` | `/health` | API health status |
 | `POST` | `/auth/register` | Register an account |
+| `POST` | `/auth/verify-email` | Verify email with a one-time token |
+| `POST` | `/auth/email-verification/resend` | Resend verification email for the signed-in account |
 | `POST` | `/auth/login` | Sign in |
 | `POST` | `/auth/logout` | Invalidate the current token |
 | `GET` | `/auth/me` | Get the current account |
@@ -144,6 +152,7 @@ All routes below are prefixed with `/api`. Except for `GET /health`, authenticat
 | `POST` | `/projects/:projectId/members` | Add or update a project member |
 | `DELETE` | `/projects/:projectId/members/:userId` | Remove a project member |
 | `GET` | `/tasks/project/:projectId` | List tasks in a project |
+| `GET` | `/tasks/workspace/:workspaceId?page=1&limit=100` | Get a paginated, role-scoped workspace task batch (maximum 100 per page) |
 | `POST` | `/tasks/project/:projectId` | Create a task |
 | `GET` | `/tasks/:taskId` | Get a task |
 | `PATCH` | `/tasks/:taskId` | Update a task |

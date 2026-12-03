@@ -2,6 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import Project from "../models/Project.js";
 import Team from "../models/Team.js";
+import Task from "../models/Task.js";
+import WorkspaceTeam from "../models/WorkspaceTeam.js";
 import ActivityLog from "../models/ActivityLog.js";
 import User from "../models/User.js";
 import Notification from "../models/Notification.js";
@@ -11,6 +13,7 @@ import { asyncHandler, validate } from "../middleware/validate.js";
 import {
   loadProjectAccess,
   loadTeamMembership,
+  requireProjectAccess,
 } from "../middleware/membership.js";
 
 const router = Router();
@@ -26,10 +29,42 @@ router.use(requireAuth);
 router.get(
   "/",
   asyncHandler(async (req, res) => {
-    const teamIds = await Team.find({ "members.user": req.user._id }).distinct(
-      "_id",
-    );
-    const projects = await Project.find({ team: { $in: teamIds } })
+    const memberships = await Team.find({
+      "members.user": req.user._id,
+    }).select("members");
+    const teamIds = memberships.map((team) => team._id);
+    const adminTeamIds = memberships
+      .filter((team) =>
+        team.members.some(
+          (member) =>
+            member.user.toString() === req.user._id.toString() &&
+            ["OWNER", "ADMIN"].includes(member.role),
+        ),
+      )
+      .map((team) => team._id);
+    const [ledTeamIds, projectIds, workspaceProjectIds] = await Promise.all([
+      WorkspaceTeam.find({ workspace: { $in: teamIds }, lead: req.user._id })
+        .distinct("_id"),
+      Project.find({
+        team: { $in: teamIds },
+        $or: [{ members: req.user._id }, { teamLeads: req.user._id }],
+      }).distinct("_id"),
+      Project.find({ team: { $in: teamIds } }).distinct("_id"),
+    ]);
+    const taskProjectIds = await Task.find({
+      project: { $in: workspaceProjectIds },
+      $or: [
+        { assignee: req.user._id },
+        ...(ledTeamIds.length ? [{ team: { $in: ledTeamIds } }] : []),
+      ],
+    }).distinct("project");
+    const visibleProjectIds = [...new Set([...projectIds, ...taskProjectIds])];
+    const projects = await Project.find({
+      $or: [
+        { team: { $in: adminTeamIds } },
+        { _id: { $in: visibleProjectIds } },
+      ],
+    })
       .populate("teamLeads", "name email avatar")
       .sort("-updatedAt");
     res.json({ success: true, data: projects });
@@ -67,6 +102,7 @@ router.post(
 router.get(
   "/:projectId",
   loadProjectAccess,
+  requireProjectAccess,
   asyncHandler(async (req, res) =>
     res.json({
       success: true,
@@ -80,6 +116,7 @@ router.get(
 router.patch(
   "/:projectId",
   loadProjectAccess,
+  requireProjectAccess,
   requireRole("OWNER", "ADMIN"),
   validate(projectInput.partial()),
   asyncHandler(async (req, res) => {
@@ -91,6 +128,7 @@ router.patch(
 router.post(
   "/:projectId/members",
   loadProjectAccess,
+  requireProjectAccess,
   validate(
     z.object({
       email: z.string().email(),
@@ -175,6 +213,7 @@ router.post(
 router.delete(
   "/:projectId/members/:userId",
   loadProjectAccess,
+  requireProjectAccess,
   asyncHandler(async (req, res) => {
     if (!["OWNER", "ADMIN"].includes(req.membership.role))
       return res.status(403).json({
@@ -194,6 +233,7 @@ router.delete(
 router.delete(
   "/:projectId",
   loadProjectAccess,
+  requireProjectAccess,
   asyncHandler(async (req, res) => {
     if (!["OWNER", "ADMIN"].includes(req.membership.role))
       return res.status(403).json({

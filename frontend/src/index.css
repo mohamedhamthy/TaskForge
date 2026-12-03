@@ -27,19 +27,19 @@ svg {
 }
 
 :root {
-  color-scheme: light;
-  --ink: #25242a;
-  --muted: #66656b;
-  --line: #e5e5e1;
-  --paper: #fffefa;
-  --surface: #ffffff;
-  --canvas: #f7f7f4;
-  --field: #fffefa;
-  --coral: #bd4b3f;
-  --navy: #242c3d;
-  --lavender: #ddd5f5;
-  --shadow: 0 8px 24px rgba(36, 44, 61, 0.06);
-  --focus-ring: rgba(242, 119, 104, 0.24);
+  color-scheme: dark;
+  --ink: #e8eaf0;
+  --muted: #b6bbc5;
+  --line: rgba(226, 231, 240, 0.14);
+  --paper: #22262d;
+  --surface: #282d35;
+  --canvas: #191c21;
+  --field: #1e2228;
+  --coral: #f08a7b;
+  --navy: #38435a;
+  --lavender: #b9addf;
+  --shadow: 0 14px 38px rgba(0, 0, 0, 0.24);
+  --focus-ring: rgba(237, 135, 122, 0.28);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -251,6 +251,8 @@ input:-webkit-autofill:focus {
 
 @utility modal-form {
   width: min(100%, 420px);
+  max-height: min(90vh, calc(100vh - 40px));
+  overflow-y: auto;
   display: grid;
   gap: 16px;  
   padding: 24px;

@@ -10,7 +10,9 @@ import mongoose from "mongoose";
 import User from "./models/User.js";
 import Team from "./models/Team.js";
 import Project from "./models/Project.js";
+import Task from "./models/Task.js";
 import { connectDatabase } from "./config/db.js";
+import { canAccessProject, canAccessTask } from "./middleware/membership.js";
 import authRoutes from "./routes/auth.js";
 import teamRoutes from "./routes/teams.js";
 import projectRoutes from "./routes/projects.js";
@@ -67,12 +69,23 @@ function parseClientOrigin(value) {
   return url.origin;
 }
 
-const configuredOrigins = (process.env.CLIENT_ORIGIN || "")
+const configuredOrigins = (
+  process.env.CLIENT_ORIGIN ||
+  (nodeEnv === "production"
+    ? ""
+    : "http://localhost:5173,http://127.0.0.1:5173")
+)
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
 if (nodeEnv === "production" && configuredOrigins.length === 0) {
   throw new Error("CLIENT_ORIGIN is required in production");
+}
+if (
+  nodeEnv === "production" &&
+  (!process.env.SMTP_HOST?.trim() || !process.env.SMTP_FROM?.trim())
+) {
+  throw new Error("SMTP_HOST and SMTP_FROM are required in production");
 }
 const allowedOrigins = new Set(configuredOrigins.map(parseClientOrigin));
 const corsOptions = {
@@ -82,9 +95,54 @@ const corsOptions = {
 };
 const port = parsePort(process.env.PORT || 5000);
 const app = express();
+const trustedProxies = (process.env.TRUSTED_PROXIES || "")
+  .split(",")
+  .map((proxy) => proxy.trim())
+  .filter(Boolean);
+if (trustedProxies.length) app.set("trust proxy", trustedProxies);
 app.use(helmet());
 app.use(cors(corsOptions));
 app.use(express.json({ limit: "1mb" }));
+app.use(
+  "/api/auth/login",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    message: {
+      success: false,
+      message: "Too many unsuccessful login attempts. Try again later.",
+    },
+  }),
+);
+app.use(
+  "/api/auth/register",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      message: "Too many registration attempts. Try again later.",
+    },
+  }),
+);
+app.use(
+  "/api/auth/email-verification/resend",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 3,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      message: "Too many verification email requests. Try again later.",
+    },
+  }),
+);
 app.use(
   rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -152,12 +210,13 @@ io.use((socket, next) => {
     return next(new Error("Invalid socket token"));
   }
   void User.findById(payload.userId)
-    .select("tokenVersion mustChangePassword")
+    .select("tokenVersion mustChangePassword emailVerifiedAt")
     .then((user) => {
       if (
         !user ||
         payload.tokenVersion !== user.tokenVersion ||
-        user.mustChangePassword
+        user.mustChangePassword ||
+        !user.emailVerifiedAt
       )
         return next(new Error("Invalid socket token"));
       socket.userId = user._id.toString();
@@ -178,7 +237,7 @@ io.on("connection", (socket) => {
       }
       const { type, id } = request;
       if (
-        !["team", "project"].includes(type) ||
+        !["team", "project", "task"].includes(type) ||
         typeof id !== "string" ||
         !mongoose.isValidObjectId(id)
       ) {
@@ -188,20 +247,68 @@ io.on("connection", (socket) => {
 
       let teamId = id;
       if (type === "project") {
-        const project = await Project.findById(id).select("team");
+        const project = await Project.findById(id).select(
+          "team members teamLeads",
+        );
         if (!project) {
           socket.emit("room:access_denied", { type, id });
           acknowledge?.({ success: false });
           return;
         }
         teamId = project.team.toString();
+        const team = await Team.findById(teamId);
+        const membership = team?.members.find(
+          (member) => member.user.toString() === socket.userId,
+        );
+        const isAuthorized =
+          membership &&
+          (await canAccessProject({
+            project,
+            team,
+            membership,
+            user: { _id: new mongoose.Types.ObjectId(socket.userId) },
+          }));
+        if (!isAuthorized) {
+          socket.emit("room:access_denied", { type, id });
+          acknowledge?.({ success: false });
+          return;
+        }
+      } else if (type === "task") {
+        const task = await Task.findById(id).select("project team assignee");
+        const project = task
+          ? await Project.findById(task.project).select("team teamLeads")
+          : null;
+        const team = project ? await Team.findById(project.team) : null;
+        const membership = team?.members.find(
+          (member) => member.user.toString() === socket.userId,
+        );
+        if (
+          !task ||
+          !project ||
+          !team ||
+          !membership ||
+          !(await canAccessTask({
+            task,
+            project,
+            team,
+            membership,
+            user: { _id: new mongoose.Types.ObjectId(socket.userId) },
+          }))
+        ) {
+          socket.emit("room:access_denied", { type, id });
+          acknowledge?.({ success: false });
+          return;
+        }
+        teamId = team._id.toString();
       }
 
-      const isMember = await Team.exists({
-        _id: teamId,
-        "members.user": socket.userId,
-      });
-      if (!isMember) {
+      if (
+        type === "team" &&
+        !(await Team.exists({
+          _id: teamId,
+          "members.user": socket.userId,
+        }))
+      ) {
         socket.emit("room:access_denied", { type, id });
         acknowledge?.({ success: false });
         return;
@@ -222,7 +329,7 @@ io.on("connection", (socket) => {
       !request ||
       typeof request !== "object" ||
       Array.isArray(request) ||
-      !["team", "project"].includes(request.type) ||
+      !["team", "project", "task"].includes(request.type) ||
       typeof request.id !== "string" ||
       !mongoose.isValidObjectId(request.id)
     )

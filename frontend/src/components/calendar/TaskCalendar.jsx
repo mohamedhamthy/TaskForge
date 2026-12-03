@@ -118,6 +118,7 @@ export default function TaskCalendar({
   error,
 }) {
   const [view, setView] = useState("Month");
+  const [period, setPeriod] = useState("Month");
   const [date, setDate] = useState(() => startOfDay(new Date()));
   const scheduledTasks = useMemo(
     () => tasks.filter((task) => taskDate(task)),
@@ -131,31 +132,45 @@ export default function TaskCalendar({
     () => tasks.filter((task) => !taskDate(task)),
     [tasks],
   );
+  const range = useMemo(() => {
+    const start =
+      period === "Week"
+        ? startOfWeek(date, { weekStartsOn })
+        : startOfMonth(date);
+    const end =
+      period === "Week" ? endOfWeek(date, { weekStartsOn }) : endOfMonth(date);
+    return { start, end };
+  }, [date, period, weekStartsOn]);
   const days = useMemo(() => {
     const start =
-      view === "Week"
-        ? startOfWeek(date, { weekStartsOn })
-        : startOfWeek(startOfMonth(date), { weekStartsOn });
+      period === "Week"
+        ? range.start
+        : startOfWeek(range.start, { weekStartsOn });
     const end =
-      view === "Week"
-        ? endOfWeek(date, { weekStartsOn })
-        : endOfWeek(endOfMonth(date), { weekStartsOn });
+      period === "Week"
+        ? range.end
+        : endOfWeek(range.end, { weekStartsOn });
     return eachDayOfInterval({ start, end });
-  }, [date, view, weekStartsOn]);
+  }, [period, range, weekStartsOn]);
   const agendaTasks = useMemo(
     () =>
-      [...scheduledTasks].sort(
-        (a, b) => taskDate(a).getTime() - taskDate(b).getTime(),
-      ),
-    [scheduledTasks],
+      scheduledTasks
+        .filter((task) => {
+          const due = taskDate(task);
+          return due >= range.start && due <= range.end;
+        })
+        .sort(
+          (a, b) => taskDate(a).getTime() - taskDate(b).getTime(),
+        ),
+    [range, scheduledTasks],
   );
   const dateLabel =
-    view === "Week"
+    period === "Week"
       ? `${format(days[0], "MMM d")} – ${format(days.at(-1), "MMM d, yyyy")}`
       : format(date, "MMMM yyyy");
   const shiftDate = (direction) => {
     setDate((current) =>
-      view === "Week"
+      period === "Week"
         ? addWeeks(current, direction)
         : addMonths(current, direction),
     );
@@ -239,7 +254,10 @@ export default function TaskCalendar({
                   key={item}
                   aria-pressed={view === item}
                   className={`rounded-md px-2.5 py-1.5 text-xs font-semibold ${view === item ? "bg-paper text-ink shadow-sm" : "text-muted hover:text-ink"}`}
-                  onClick={() => setView(item)}
+                  onClick={() => {
+                    setView(item);
+                    if (item !== "Agenda") setPeriod(item);
+                  }}
                 >
                   {item}
                 </button>

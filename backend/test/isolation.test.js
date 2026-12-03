@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
+import { createServer as createSmtpServer } from "node:net";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
 import Invitation from "../src/models/Invitation.js";
+import Project from "../src/models/Project.js";
+import User from "../src/models/User.js";
 import jwt from "jsonwebtoken";
 import { io } from "socket.io-client";
 import { after, test } from "node:test";
@@ -14,7 +17,10 @@ const backendDirectory = fileURLToPath(new URL("../", import.meta.url));
 const databaseName = `taskforge_test_${process.pid}_${randomBytes(4).toString("hex")}`;
 const databaseUri = `mongodb://127.0.0.1:27017/${databaseName}`;
 const jwtSecret = randomBytes(48).toString("base64url");
+const failedRecipients = new Set(["smtp-fail@example.com"]);
 let apiProcess;
+let smtpServer;
+const smtpMessages = [];
 
 async function unusedPort() {
   const listener = createServer();
@@ -38,8 +44,78 @@ async function stopServer() {
   ]);
 }
 
+async function startSmtpServer(port) {
+  smtpServer = createSmtpServer((socket) => {
+    let buffer = "";
+    let message = "";
+    let receivingMessage = false;
+    socket.write("220 localhost ESMTP\r\n");
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString();
+      while (true) {
+        if (receivingMessage) {
+          const end = buffer.indexOf("\r\n.\r\n");
+          if (end < 0) return;
+          message += buffer.slice(0, end);
+          buffer = buffer.slice(end + 5);
+          smtpMessages.push(message);
+          message = "";
+          receivingMessage = false;
+          socket.write("250 2.0.0 OK\r\n");
+          continue;
+        }
+        const end = buffer.indexOf("\r\n");
+        if (end < 0) return;
+        const line = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        if (line.startsWith("EHLO") || line.startsWith("HELO")) {
+          socket.write("250-localhost\r\n250 SIZE 35882577\r\n");
+        } else if (line === "DATA") {
+          receivingMessage = true;
+          socket.write("354 End data with <CR><LF>.<CR><LF>\r\n");
+        } else if (line.startsWith("RCPT TO:")) {
+          const failedAddress = [...failedRecipients].find((address) =>
+            line.toLowerCase().includes(address),
+          );
+          if (failedAddress) {
+            failedRecipients.delete(failedAddress);
+            socket.write("550 5.1.1 Mailbox unavailable\r\n");
+          } else {
+            socket.write("250 2.0.0 OK\r\n");
+          }
+        } else if (line === "QUIT") {
+          socket.write("221 2.0.0 Bye\r\n");
+        } else {
+          socket.write("250 2.0.0 OK\r\n");
+        }
+      }
+    });
+  });
+  await new Promise((resolve, reject) => {
+    smtpServer.once("error", reject);
+    smtpServer.listen(port, "127.0.0.1", resolve);
+  });
+}
+
+function verificationTokenFor(email) {
+  const message = [...smtpMessages]
+    .reverse()
+    .find((item) => item.includes(email));
+  assert.ok(message, `Verification email not found for ${email}`);
+  const decodedMessage = message
+    .replace(/=\r?\n/g, "")
+    .replace(/=([A-F\d]{2})/gi, (_, value) =>
+      String.fromCharCode(Number.parseInt(value, 16)),
+    );
+  const token = decodedMessage.match(/verifyEmail=([A-Za-z0-9_-]+)/)?.[1];
+  assert.ok(token, `Verification token not found for ${email}`);
+  return token;
+}
+
 after(async () => {
   await stopServer();
+  if (smtpServer)
+    await new Promise((resolve) => smtpServer.close(resolve));
   await mongoose.connect(databaseUri, { serverSelectionTimeoutMS: 3000 });
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
@@ -50,8 +126,11 @@ test(
   { timeout: 30000 },
   async () => {
     const port = await unusedPort();
+    const smtpPort = await unusedPort();
+    await startSmtpServer(smtpPort);
     const baseUrl = `http://127.0.0.1:${port}/api`;
     const socketUrl = `http://127.0.0.1:${port}`;
+    let requestSequence = 0;
     const output = [];
     apiProcess = spawn(process.execPath, ["src/server.js"], {
       cwd: backendDirectory,
@@ -61,7 +140,11 @@ test(
         JWT_SECRET: jwtSecret,
         NODE_ENV: "test",
         PORT: String(port),
-        CLIENT_ORIGIN: "http://127.0.0.1:5173",
+        CLIENT_ORIGIN: "",
+        TRUSTED_PROXIES: "loopback",
+        SMTP_HOST: "127.0.0.1",
+        SMTP_PORT: String(smtpPort),
+        SMTP_FROM: "test@taskforge.local",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -83,13 +166,41 @@ test(
       }
     }
     assert.ok(ready, `API did not start:\n${output.join("")}`);
+    const allowedCorsResponse = await fetch(`${baseUrl}/health`, {
+      headers: { Origin: "http://127.0.0.1:5173" },
+    });
+    assert.equal(
+      allowedCorsResponse.headers.get("access-control-allow-origin"),
+      "http://127.0.0.1:5173",
+    );
+    const localhostCorsResponse = await fetch(`${baseUrl}/health`, {
+      headers: { Origin: "http://localhost:5173" },
+    });
+    assert.equal(
+      localhostCorsResponse.headers.get("access-control-allow-origin"),
+      "http://localhost:5173",
+    );
+    const deniedCorsResponse = await fetch(`${baseUrl}/health`, {
+      headers: { Origin: "https://untrusted.example" },
+    });
+    assert.equal(
+      deniedCorsResponse.headers.get("access-control-allow-origin"),
+      null,
+    );
+    await mongoose.connect(databaseUri, { serverSelectionTimeoutMS: 3000 });
 
-    const request = async (path, { method = "GET", token, body } = {}) => {
+    const request = async (
+      path,
+      { method = "GET", token, body, headers = {} } = {},
+    ) => {
+      requestSequence += 1;
       const response = await fetch(`${baseUrl}${path}`, {
         method,
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(body ? { "Content-Type": "application/json" } : {}),
+          "X-Forwarded-For": `198.51.${Math.floor((requestSequence - 1) / 254)}.${((requestSequence - 1) % 254) + 1}`,
+          ...headers,
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
@@ -99,9 +210,10 @@ test(
           response.status === 204 ? null : await response.json(),
       };
     };
-    const register = (name, email) =>
+    const registerUnverified = (name, email, headers) =>
       request("/auth/register", {
         method: "POST",
+        headers,
         body: {
           name,
           email,
@@ -109,6 +221,30 @@ test(
           confirmPassword: "StrongPassword9!",
         },
       });
+    const register = async (name, email, headers) => {
+      const result = await registerUnverified(name, email, headers);
+      if (result.response.status !== 201) return result;
+      const token = verificationTokenFor(email.toLowerCase());
+      const account = await User.findOne({
+        email: email.toLowerCase(),
+      }).select("+emailVerificationTokenHash");
+      assert.equal(
+        account.emailVerificationTokenHash,
+        createHash("sha256").update(token).digest("hex"),
+        "Sent verification token does not match stored token hash",
+      );
+      const verifyResult = await request("/auth/verify-email", {
+        method: "POST",
+        body: { token },
+      });
+      assert.equal(
+        verifyResult.response.status,
+        200,
+        JSON.stringify(verifyResult.payload),
+      );
+      result.payload.data.user.emailVerified = true;
+      return result;
+    };
     const login = (email, password = "StrongPassword9!") =>
       request("/auth/login", {
         method: "POST",
@@ -122,7 +258,10 @@ test(
       });
       await new Promise((resolve, reject) => {
         socket.once("connect", resolve);
-        socket.once("connect_error", reject);
+        socket.once("connect_error", (error) => {
+          socket.disconnect();
+          reject(error);
+        });
       });
       return socket;
     };
@@ -143,6 +282,103 @@ test(
     assert.equal(userALogin.payload.message, "Login Successful!");
     const tokenA = userALogin.payload.data.token;
 
+    const unverifiedRegistration = await registerUnverified(
+      "Unverified User",
+      "unverified@example.com",
+    );
+    assert.equal(unverifiedRegistration.response.status, 201);
+    assert.equal(
+      unverifiedRegistration.payload.data.user.emailVerified,
+      false,
+    );
+    const unverifiedLogin = await login("unverified@example.com");
+    assert.equal(unverifiedLogin.response.status, 200);
+    const unverifiedToken = unverifiedLogin.payload.data.token;
+    const unverifiedApiAccess = await request("/teams", {
+      token: unverifiedToken,
+    });
+    assert.equal(unverifiedApiAccess.response.status, 403);
+    assert.equal(
+      unverifiedApiAccess.payload.code,
+      "EMAIL_VERIFICATION_REQUIRED",
+    );
+    await assert.rejects(connectSocket(unverifiedToken));
+    const originalVerificationToken = verificationTokenFor(
+      "unverified@example.com",
+    );
+    const resentVerification = await request(
+      "/auth/email-verification/resend",
+      { method: "POST", token: unverifiedToken },
+    );
+    assert.equal(resentVerification.response.status, 200);
+    assert.equal(resentVerification.payload.data.emailSent, true);
+    const replacementVerificationToken = verificationTokenFor(
+      "unverified@example.com",
+    );
+    assert.notEqual(replacementVerificationToken, originalVerificationToken);
+    const replacedTokenResult = await request("/auth/verify-email", {
+      method: "POST",
+      body: { token: originalVerificationToken },
+    });
+    assert.equal(replacedTokenResult.response.status, 410);
+    const verifiedEmail = await request("/auth/verify-email", {
+      method: "POST",
+      body: { token: replacementVerificationToken },
+    });
+    assert.equal(verifiedEmail.response.status, 200);
+    const reusedVerificationToken = await request("/auth/verify-email", {
+      method: "POST",
+      body: { token: replacementVerificationToken },
+    });
+    assert.equal(reusedVerificationToken.response.status, 410);
+    const verifiedApiAccess = await request("/teams", {
+      token: unverifiedToken,
+    });
+    assert.equal(verifiedApiAccess.response.status, 200);
+    const deliveryFailure = await registerUnverified(
+      "SMTP Failure User",
+      "smtp-fail@example.com",
+    );
+    assert.equal(deliveryFailure.response.status, 201);
+    assert.equal(deliveryFailure.payload.data.emailSent, false);
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(
+        deliveryFailure.payload.data,
+        "verificationToken",
+      ),
+      false,
+    );
+    const deliveryFailureLogin = await login("smtp-fail@example.com");
+    const resendAfterDeliveryFailure = await request(
+      "/auth/email-verification/resend",
+      { method: "POST", token: deliveryFailureLogin.payload.data.token },
+    );
+    assert.equal(resendAfterDeliveryFailure.response.status, 200);
+    assert.equal(resendAfterDeliveryFailure.payload.data.emailSent, true);
+    const recoveredDeliveryToken = verificationTokenFor(
+      "smtp-fail@example.com",
+    );
+    const verifyAfterDeliveryFailure = await request("/auth/verify-email", {
+      method: "POST",
+      body: { token: recoveredDeliveryToken },
+    });
+    assert.equal(verifyAfterDeliveryFailure.response.status, 200);
+    const expiringRegistration = await registerUnverified(
+      "Expiring User",
+      "expiring@example.com",
+    );
+    assert.equal(expiringRegistration.response.status, 201);
+    const expiringToken = verificationTokenFor("expiring@example.com");
+    await User.updateOne(
+      { email: "expiring@example.com" },
+      { $set: { emailVerificationExpiresAt: new Date(Date.now() - 1000) } },
+    );
+    const expiredVerification = await request("/auth/verify-email", {
+      method: "POST",
+      body: { token: expiringToken },
+    });
+    assert.equal(expiredVerification.response.status, 410);
+
     const initialTeamsA = await request("/teams", { token: tokenA });
     assert.deepEqual(initialTeamsA.payload.data, []);
     const invalidTeamId = await request("/teams/not-an-object-id", {
@@ -159,6 +395,28 @@ test(
     const teamA = teamAResponse.payload.data;
     assert.equal(teamA.owner, userALogin.payload.data.user.id);
     assert.equal(teamA.members[0].role, "OWNER");
+    const expiringUserLogin = await login("expiring@example.com");
+    const invitationForUnverifiedAccount = await request(
+      `/workspaces/${teamA._id}/invitations`,
+      {
+        method: "POST",
+        token: tokenA,
+        body: { email: "expiring@example.com", role: "MEMBER" },
+      },
+    );
+    assert.equal(invitationForUnverifiedAccount.response.status, 201);
+    const unverifiedInvitationToken = new URL(
+      invitationForUnverifiedAccount.payload.data.invitationUrl,
+    ).searchParams.get("invite");
+    const unverifiedInvitationAcceptance = await request(
+      `/invitations/${unverifiedInvitationToken}/accept`,
+      { method: "POST", token: expiringUserLogin.payload.data.token },
+    );
+    assert.equal(unverifiedInvitationAcceptance.response.status, 403);
+    assert.equal(
+      unverifiedInvitationAcceptance.payload.code,
+      "EMAIL_VERIFICATION_REQUIRED",
+    );
 
     const selfInvite = await request(`/teams/${teamA._id}/members`, {
       method: "POST",
@@ -478,7 +736,7 @@ test(
       201,
       JSON.stringify(invitationResponse.payload),
     );
-    assert.equal(invitationResponse.payload.data.emailSent, false);
+    assert.equal(invitationResponse.payload.data.emailSent, true);
     const invitationToken = new URL(
       invitationResponse.payload.data.invitationUrl,
     ).searchParams.get("invite");
@@ -503,6 +761,27 @@ test(
       acceptedInvitation.payload.data.workspaceId.toString(),
       teamA._id,
     );
+    const userProjects = await request("/projects", { token: tokenC });
+    assert.ok(
+      !userProjects.payload.data.some(
+        (project) => project._id === adminProject.payload.data._id,
+      ),
+    );
+    const inaccessibleProject = await request(
+      `/projects/${adminProject.payload.data._id}`,
+      { token: tokenC },
+    );
+    assert.equal(inaccessibleProject.response.status, 403);
+    const inaccessibleProjectTasks = await request(
+      `/tasks/project/${adminProject.payload.data._id}`,
+      { token: tokenC },
+    );
+    assert.equal(inaccessibleProjectTasks.response.status, 403);
+    const inaccessibleProjectActivity = await request(
+      `/activity/project/${adminProject.payload.data._id}`,
+      { token: tokenC },
+    );
+    assert.equal(inaccessibleProjectActivity.response.status, 403);
     const repeatedAcceptance = await request(
       `/invitations/${invitationToken}/accept`,
       { method: "POST", token: tokenC },
@@ -626,6 +905,63 @@ test(
     );
     assert.equal(createdAssignedTask.response.status, 201);
     const taskForMember = createdAssignedTask.payload.data;
+    const memberTaskBatch = await request(
+      `/tasks/workspace/${teamA._id}?page=1&limit=100`,
+      { token: tokenC },
+    );
+    assert.equal(memberTaskBatch.response.status, 200);
+    assert.ok(
+      memberTaskBatch.payload.data.some(
+        (task) => task._id === taskForMember._id,
+      ),
+    );
+    assert.ok(
+      memberTaskBatch.payload.data.every(
+        (task) =>
+          (task.assignee?._id || task.assignee)?.toString() ===
+          userCLogin.payload.data.user.id,
+      ),
+    );
+    const ownerTaskBatchPageOne = await request(
+      `/tasks/workspace/${teamA._id}?page=1&limit=1`,
+      { token: tokenA },
+    );
+    assert.equal(ownerTaskBatchPageOne.response.status, 200);
+    assert.equal(ownerTaskBatchPageOne.payload.pagination.hasMore, true);
+    assert.equal(ownerTaskBatchPageOne.payload.pagination.nextPage, 2);
+    const ownerTaskBatchPageTwo = await request(
+      `/tasks/workspace/${teamA._id}?page=2&limit=1`,
+      { token: tokenA },
+    );
+    assert.equal(ownerTaskBatchPageTwo.response.status, 200);
+    assert.notEqual(
+      ownerTaskBatchPageOne.payload.data[0]._id,
+      ownerTaskBatchPageTwo.payload.data[0]._id,
+    );
+    await Project.updateOne(
+      { _id: projectA._id },
+      { $addToSet: { members: userCLogin.payload.data.user.id } },
+    );
+    const memberSocket = await connectSocket(tokenC);
+    try {
+      const inaccessibleProjectRoom = await joinRoom(memberSocket, {
+        type: "project",
+        id: projectA._id,
+      });
+      assert.deepEqual(inaccessibleProjectRoom, { success: false });
+      const assignedTaskRoom = await joinRoom(memberSocket, {
+        type: "task",
+        id: taskForMember._id,
+      });
+      assert.deepEqual(assignedTaskRoom, { success: true });
+      const unrelatedTaskRoom = await joinRoom(memberSocket, {
+        type: "task",
+        id: taskA._id,
+      });
+      assert.deepEqual(unrelatedTaskRoom, { success: false });
+    } finally {
+      memberSocket.disconnect();
+    }
     const otherTeamResponse = await request(
       `/workspaces/${teamA._id}/teams`,
       {
@@ -675,6 +1011,42 @@ test(
       { token: tokenB },
     );
     assert.equal(leadCannotReadUnassignedTask.response.status, 403);
+    const projectLeadAssignment = await request(
+      `/projects/${projectA._id}/members`,
+      {
+        method: "POST",
+        token: tokenA,
+        body: { email: "userb@example.com", role: "TEAM_LEAD" },
+      },
+    );
+    assert.equal(projectLeadAssignment.response.status, 201);
+    assert.ok(
+      projectLeadAssignment.payload.data.teamLeads.some(
+        (member) => member._id === userBLogin.payload.data.user.id,
+      ),
+    );
+    const projectLeadTaskResponse = await request(
+      `/tasks/project/${projectA._id}`,
+      {
+        method: "POST",
+        token: tokenA,
+        body: {
+          title: "Project lead review task",
+          assignee: userBLogin.payload.data.user.id,
+        },
+      },
+    );
+    assert.equal(projectLeadTaskResponse.response.status, 201);
+    const projectLeadTask = projectLeadTaskResponse.payload.data;
+    const submitProjectLeadTaskForReview = await request(
+      `/tasks/${projectLeadTask._id}`,
+      {
+        method: "PATCH",
+        token: tokenA,
+        body: { status: "REVIEW" },
+      },
+    );
+    assert.equal(submitProjectLeadTaskForReview.response.status, 200);
     const memberCannotEditTask = await request(
       `/tasks/${taskForMember._id}`,
       {
@@ -729,6 +1101,78 @@ test(
       },
     );
     assert.equal(demoteLead.response.status, 200);
+    const projectAfterDemotion = await request(
+      `/projects/${projectA._id}`,
+      { token: tokenA },
+    );
+    assert.equal(projectAfterDemotion.response.status, 200);
+    assert.equal(
+      projectAfterDemotion.payload.data.teamLeads.some(
+        (member) => member._id === userBLogin.payload.data.user.id,
+      ),
+      false,
+    );
+    const restoreLeadRole = await request(
+      `/teams/${teamA._id}/members/${userBLogin.payload.data.user.id}`,
+      {
+        method: "PATCH",
+        token: tokenA,
+        body: { role: "TEAM_LEAD" },
+      },
+    );
+    assert.equal(restoreLeadRole.response.status, 200);
+    const restoreProjectLead = await request(
+      `/projects/${projectA._id}/members`,
+      {
+        method: "POST",
+        token: tokenA,
+        body: { email: "userb@example.com", role: "TEAM_LEAD" },
+      },
+    );
+    assert.equal(restoreProjectLead.response.status, 200);
+    const demoteThroughMemberManagement = await request(
+      `/teams/${teamA._id}/members`,
+      {
+        method: "POST",
+        token: tokenA,
+        body: { email: "userb@example.com", role: "MEMBER" },
+      },
+    );
+    assert.equal(demoteThroughMemberManagement.response.status, 200);
+    const projectAfterMemberManagementDemotion = await request(
+      `/projects/${projectA._id}`,
+      { token: tokenA },
+    );
+    assert.equal(
+      projectAfterMemberManagementDemotion.payload.data.teamLeads.some(
+        (member) => member._id === userBLogin.payload.data.user.id,
+      ),
+      false,
+    );
+    const formerProjectLeadCannotRequestChanges = await request(
+      `/tasks/${projectLeadTask._id}/request-changes`,
+      {
+        method: "POST",
+        token: tokenB,
+        body: { feedback: "Please revise this task." },
+      },
+    );
+    assert.equal(formerProjectLeadCannotRequestChanges.response.status, 403);
+    const formerProjectLeadCannotApprove = await request(
+      `/tasks/${projectLeadTask._id}/approve-complete`,
+      { method: "POST", token: tokenB, body: {} },
+    );
+    assert.equal(formerProjectLeadCannotApprove.response.status, 403);
+    const projectLeadTaskAfterDeniedReviews = await request(
+      `/tasks/${projectLeadTask._id}`,
+      { token: tokenA },
+    );
+    assert.equal(projectLeadTaskAfterDeniedReviews.response.status, 200);
+    assert.equal(projectLeadTaskAfterDeniedReviews.payload.data.status, "REVIEW");
+    assert.equal(
+      projectLeadTaskAfterDeniedReviews.payload.data.reviewedBy,
+      null,
+    );
     const formerLeadCannotEditGroup = await request(
       `/workspaces/${teamA._id}/teams/${nestedTeam._id}`,
       {
@@ -758,6 +1202,87 @@ test(
       { token: tokenB },
     );
     assert.equal(removedMemberCannotAccessWorkspaceProject.response.status, 403);
+
+    const weakAdminCreatedPassword = await request(
+      `/teams/${teamA._id}/members`,
+      {
+        method: "POST",
+        token: tokenA,
+        body: {
+          name: "Temporary Account",
+          email: "temporary-account@example.com",
+          password: "weakpassword",
+        },
+      },
+    );
+    assert.equal(weakAdminCreatedPassword.response.status, 422);
+    const adminCreatedAccount = await request(
+      `/teams/${teamA._id}/members`,
+      {
+        method: "POST",
+        token: tokenA,
+        body: {
+          name: "Temporary Account",
+          email: "temporary-account@example.com",
+          password: "TempPassword9!",
+        },
+      },
+    );
+    assert.equal(adminCreatedAccount.response.status, 201);
+    const adminAccountVerification = await request("/auth/verify-email", {
+      method: "POST",
+      body: {
+        token: verificationTokenFor("temporary-account@example.com"),
+      },
+    });
+    assert.equal(adminAccountVerification.response.status, 200);
+    const temporaryLogin = await login(
+      "temporary-account@example.com",
+      "TempPassword9!",
+    );
+    assert.equal(temporaryLogin.response.status, 200);
+    assert.equal(temporaryLogin.payload.data.user.mustChangePassword, true);
+    const forcedPasswordChangeAccess = await request("/teams", {
+      token: temporaryLogin.payload.data.token,
+    });
+    assert.equal(forcedPasswordChangeAccess.response.status, 403);
+    assert.equal(
+      forcedPasswordChangeAccess.payload.code,
+      "PASSWORD_CHANGE_REQUIRED",
+    );
+    const forcedPasswordChangeSocket = connectSocket(
+      temporaryLogin.payload.data.token,
+    );
+    await assert.rejects(forcedPasswordChangeSocket);
+    const temporaryWeakPasswordChange = await request(
+      "/auth/change-password",
+      {
+        method: "POST",
+        token: temporaryLogin.payload.data.token,
+        body: {
+          currentPassword: "TempPassword9!",
+          newPassword: "weakpassword",
+        },
+      },
+    );
+    assert.equal(temporaryWeakPasswordChange.response.status, 422);
+    const temporaryPasswordChange = await request("/auth/change-password", {
+      method: "POST",
+      token: temporaryLogin.payload.data.token,
+      body: {
+        currentPassword: "TempPassword9!",
+        newPassword: "ChangedPassword7!",
+      },
+    });
+    assert.equal(temporaryPasswordChange.response.status, 200);
+    assert.equal(
+      temporaryPasswordChange.payload.data.user.mustChangePassword,
+      false,
+    );
+    const temporaryAccountAccess = await request("/teams", {
+      token: temporaryPasswordChange.payload.data.token,
+    });
+    assert.equal(temporaryAccountAccess.response.status, 200);
 
     const weakPasswordChange = await request("/auth/change-password", {
       method: "POST",
@@ -801,5 +1326,62 @@ test(
     assert.equal(logout.response.status, 204);
     const revokedRequest = await request("/teams", { token: tokenB });
     assert.equal(revokedRequest.response.status, 401);
+
+    const loginRateLimitHeaders = { "X-Forwarded-For": "203.0.113.42" };
+    for (let attempt = 0; attempt < 9; attempt += 1) {
+      const failedAttempt = await request("/auth/login", {
+        method: "POST",
+        headers: loginRateLimitHeaders,
+        body: { email: "usera@example.com", password: "WrongPassword9!" },
+      });
+      assert.equal(failedAttempt.response.status, 401);
+    }
+    const successfulLoginAfterFailures = await request("/auth/login", {
+      method: "POST",
+      headers: loginRateLimitHeaders,
+      body: { email: "usera@example.com", password: "AnotherStrongPassword2!" },
+    });
+    assert.equal(successfulLoginAfterFailures.response.status, 200);
+    const finalFailedAttempt = await request("/auth/login", {
+      method: "POST",
+      headers: loginRateLimitHeaders,
+      body: { email: "usera@example.com", password: "WrongPassword9!" },
+    });
+    assert.equal(finalFailedAttempt.response.status, 401);
+    const throttledLogin = await request("/auth/login", {
+      method: "POST",
+      headers: loginRateLimitHeaders,
+      body: { email: "usera@example.com", password: "WrongPassword9!" },
+    });
+    assert.equal(throttledLogin.response.status, 429);
+    const otherIpLogin = await request("/auth/login", {
+      method: "POST",
+      headers: { "X-Forwarded-For": "203.0.113.43" },
+      body: { email: "usera@example.com", password: "WrongPassword9!" },
+    });
+    assert.equal(otherIpLogin.response.status, 401);
+
+    const registrationRateLimitHeaders = {
+      "X-Forwarded-For": "203.0.113.44",
+    };
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const limitedRegistration = await register(
+        `Rate User ${attempt}`,
+        `rate-user-${attempt}@example.com`,
+        registrationRateLimitHeaders,
+      );
+      assert.equal(limitedRegistration.response.status, 201);
+    }
+    const throttledRegistration = await request("/auth/register", {
+      method: "POST",
+      headers: registrationRateLimitHeaders,
+      body: {
+        name: "Rate Limit Overflow",
+        email: "rate-user-overflow@example.com",
+        password: "StrongPassword9!",
+        confirmPassword: "StrongPassword9!",
+      },
+    });
+    assert.equal(throttledRegistration.response.status, 429);
   },
 );

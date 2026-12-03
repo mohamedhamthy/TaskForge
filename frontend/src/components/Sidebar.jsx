@@ -19,6 +19,7 @@ export default function Sidebar({
   canCreateWorkspace,
   visibleNavItems,
   activeNav,
+  activeProjectId,
   tasks,
   projects,
   settingsOpen,
@@ -27,6 +28,7 @@ export default function Sidebar({
   onWorkspaceUpdated,
   onChangeNav,
   onCreateProject,
+  onSelectProject,
   onOpenSettings,
   mobileNavOpen,
   onCloseMobile,
@@ -94,22 +96,22 @@ export default function Sidebar({
             </button>
           )}
         </span>
-        {(projects.length
-          ? projects
-          : [{ name: "No projects yet", status: "EMPTY" }]
-        )
-          .slice(0, 4)
+        {(projects.length ? projects : [{ name: "No projects yet", status: "EMPTY" }])
           .map((project, index) => (
             <button
+              type="button"
               className={
-                index === 0
-                  ? `${navigationClass} my-0.5 font-semibold text-ink`
+                project._id && activeProjectId === project._id
+                  ? `${navigationClass} my-0.5 bg-coral/10 font-semibold text-ink`
                   : `${navigationClass} my-0.5`
               }
               key={project._id || project.name}
+              disabled={!project._id}
+              aria-current={activeProjectId === project._id ? "page" : undefined}
+              onClick={() => project._id && onSelectProject(project._id)}
             >
               <span
-                className={`inline-block h-2 w-2 shrink-0 rounded-sm ${dynamicStyles.color[projectColors[index]]}`}
+                className={`inline-block h-2 w-2 shrink-0 rounded-sm ${dynamicStyles.color[projectColors[index % projectColors.length]]}`}
               ></span>
               <span>{project.name}</span>
             </button>

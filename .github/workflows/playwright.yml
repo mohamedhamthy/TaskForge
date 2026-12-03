@@ -40,3 +40,9 @@ jobs:
         working-directory: frontend
         env:
           VITE_API_URL: https://taskforge-api.example.com/api
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Run TaskForge browser tests
+        run: npm run test:e2e
+        working-directory: frontend

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   ChevronDown,
@@ -11,6 +11,10 @@ import {
 } from "lucide-react";
 
 import AuthScreen from "./components/AuthScreen";
+import {
+  EmailVerification,
+  EmailVerificationPrompt,
+} from "./components/EmailVerification";
 import ActivityModal from "./components/ActivityModal";
 import Header from "./components/Header";
 import Sidebar from "./components/Sidebar";
@@ -22,6 +26,7 @@ import ReviewWorkflowPanel from "./components/ReviewWorkflowPanel";
 import TeamMembersModal from "./components/TeamMembersModal";
 import WorkspaceTeamsModal from "./components/WorkspaceTeamsModal";
 import TaskBoard from "./components/dashboard/TaskBoard";
+import TaskList from "./components/dashboard/TaskList";
 import SummaryCards from "./components/dashboard/SummaryCards";
 import TaskCalendar from "./components/calendar/TaskCalendar";
 import Dropdown from "./components/ui/Dropdown";
@@ -63,15 +68,39 @@ const formatRole = (role) =>
     MEMBER: "Member",
   })[role] || "Member";
 
+const mapWorkspaceTasks = (records, projects, userId) =>
+  records.map((task, index) => {
+    const projectId = String(task.project?._id || task.project || "");
+    const project = projects.find(
+      (entry) => String(entry._id || entry.id) === projectId,
+    );
+    const projectIndex = projects.findIndex(
+      (entry) => String(entry._id || entry.id) === projectId,
+    );
+    return mapTask(task, {
+      project: project?.name || task.project?.name || "Project",
+      projectId,
+      index,
+      projectIndex: Math.max(projectIndex, 0),
+      userId,
+      includeMine: true,
+    });
+  });
+
 function App() {
   const { user, initializing, initialize } = useAuthStore();
-  const invitationToken = new URLSearchParams(window.location.search).get("invite");
+  const query = new URLSearchParams(window.location.search);
+  const invitationToken = query.get("invite");
+  const verificationToken = query.get("verifyEmail");
   useEffect(() => {
     initialize();
   }, [initialize]);
 
   if (initializing) return <WorkspaceLoader />;
+  if (verificationToken)
+    return <EmailVerification token={verificationToken} />;
   if (!user) return <AuthScreen invitationToken={invitationToken || ""} />;
+  if (!user.emailVerified) return <EmailVerificationPrompt user={user} />;
   if (invitationToken)
     return <InvitationAcceptance user={user} token={invitationToken} />;
   return <WorkspaceApp key={user.id} user={user} />;
@@ -164,6 +193,14 @@ function WorkspaceLoader() {
 function WorkspaceApp({ user }) {
   const { logout, successMessage, clearSuccessMessage } = useAuthStore();
   const [tasks, setTasks] = useState([]);
+  const [taskPagination, setTaskPagination] = useState({
+    page: 0,
+    limit: 100,
+    hasMore: false,
+    nextPage: null,
+  });
+  const [loadingMoreTasks, setLoadingMoreTasks] = useState(false);
+  const taskPaginationRef = useRef(taskPagination);
   const [activeNav, setActiveNav] = useState("Overview");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("All tasks");
@@ -175,6 +212,8 @@ function WorkspaceApp({ user }) {
   const [teamsLoading, setTeamsLoading] = useState(true);
   const [activeTeamId, setActiveTeamId] = useState("");
   const [projects, setProjects] = useState([]);
+  const [activeProjectId, setActiveProjectId] = useState("");
+  const [viewMode, setViewMode] = useState("Board");
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [taskForm, setTaskForm] = useState({
     title: "",
@@ -189,6 +228,7 @@ function WorkspaceApp({ user }) {
   const [savingTask, setSavingTask] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState(null);
   const [adminForm, setAdminForm] = useState({
     name: "",
     email: "",
@@ -220,6 +260,9 @@ function WorkspaceApp({ user }) {
   const [taskDetailsLoading, setTaskDetailsLoading] = useState(false);
   const [commentDraft, setCommentDraft] = useState("");
   const [savingComment, setSavingComment] = useState(false);
+  const [savingTaskEdit, setSavingTaskEdit] = useState(false);
+  const [deletingCommentId, setDeletingCommentId] = useState("");
+  const [deletingTask, setDeletingTask] = useState(false);
   const [reviewDraft, setReviewDraft] = useState("");
   const [savingReview, setSavingReview] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
@@ -243,6 +286,9 @@ function WorkspaceApp({ user }) {
     const timer = window.setTimeout(() => setToast(null), 3600);
     return () => window.clearTimeout(timer);
   }, [toast]);
+  useEffect(() => {
+    taskPaginationRef.current = taskPagination;
+  }, [taskPagination]);
   useEffect(() => {
     if (!successMessage || teamsLoading) return undefined;
     const timer = window.setTimeout(clearSuccessMessage, 3600);
@@ -358,49 +404,49 @@ function WorkspaceApp({ user }) {
     let active = true;
     const loadWorkspace = async () => {
       try {
-        const [memberResponse, projectResponse, workspaceTeamResponse] = await Promise.all([
+        const [
+          memberResponse,
+          projectResponse,
+          workspaceTeamResponse,
+          taskResponse,
+        ] = await Promise.all([
           api.teamMembers(activeTeamId),
           api.projects(),
           api.workspaceTeams(activeTeamId),
+          api.workspaceTasks(activeTeamId),
         ]);
         if (!active) return;
         const nextProjects = (projectResponse.data || []).filter(
           (project) =>
             String(project.team?._id || project.team) === activeTeamId,
         );
+        setActiveProjectId((current) =>
+          nextProjects.some((project) => project._id === current)
+            ? current
+            : "",
+        );
         setTeamMembers(memberResponse.data || []);
         setWorkspaceTeams(workspaceTeamResponse.data || []);
         setProjects(nextProjects);
         setTaskForm((current) => ({
           ...current,
-          projectId: nextProjects.some(
-            (project) => project._id === current.projectId,
-          )
+          projectId: nextProjects.some((project) => project._id === current.projectId)
             ? current.projectId
             : nextProjects[0]?._id || "",
         }));
-        if (!nextProjects[0]) {
-          setTasks([]);
-          return;
-        }
-        const taskResponses = await Promise.all(
-          nextProjects.map((project) => api.tasks(project._id)),
-        );
-        if (!active) return;
         setTasks(
-          taskResponses.flatMap((response, projectIndex) =>
-            (response.data || []).map((task, index) =>
-              mapTask(task, {
-                project: nextProjects[projectIndex].name,
-                projectId: nextProjects[projectIndex]._id,
-                index: index + projectIndex,
-                projectIndex,
-                userId: user.id,
-                includeMine: true,
-              }),
-            ),
+          mapWorkspaceTasks(
+            taskResponse.data || [],
+            nextProjects,
+            user.id,
           ),
         );
+        setTaskPagination(taskResponse.pagination || {
+          page: 1,
+          limit: 100,
+          hasMore: false,
+          nextPage: null,
+        });
       } catch (error) {
         if (active) setWorkspaceError(error.message);
       }
@@ -410,82 +456,199 @@ function WorkspaceApp({ user }) {
       active = false;
     };
   }, [activeTeamId, setWorkspaceError, user]);
-  useEffect(() => {
-    if (!projects[0]) return undefined;
-    let active = true;
-    api
-      .activity(projects[0]._id, 1)
-      .then((response) => {
-        if (active) setActivityItems(response.data || []);
-      })
-      .catch((error) => {
-        if (active) setWorkspaceError(error.message);
+  const loadMoreTasks = async () => {
+    if (!activeTeamId || loadingMoreTasks || !taskPagination.hasMore) return;
+    setLoadingMoreTasks(true);
+    try {
+      const response = await api.workspaceTasks(
+        activeTeamId,
+        taskPagination.nextPage,
+        taskPagination.limit,
+      );
+      const mappedTasks = mapWorkspaceTasks(
+        response.data || [],
+        projects,
+        user.id,
+      );
+      setTasks((current) => {
+        const existingIds = new Set(current.map((task) => String(task.id)));
+        return [
+          ...current,
+          ...mappedTasks.filter((task) => !existingIds.has(String(task.id))),
+        ];
       });
+      setTaskPagination(response.pagination);
+    } catch (error) {
+      setWorkspaceError(error.message);
+    } finally {
+      setLoadingMoreTasks(false);
+    }
+  };
+  useEffect(() => {
+    if (!projects.length) return undefined;
+    let active = true;
+    const loadActivity = async () => {
+      try {
+        const responses = await Promise.all(
+          projects.map((project) => api.activity(project._id, 1)),
+        );
+        if (active)
+          setActivityItems(
+            responses.flatMap((response) => response.data || []),
+          );
+      } catch (error) {
+        if (active) setWorkspaceError(error.message);
+      }
+    };
+    loadActivity();
     return () => {
       active = false;
     };
   }, [projects, setWorkspaceError]);
-  const firstProjectId = projects[0]?._id;
-  useEffect(() => {
-    if (!firstProjectId) return undefined;
-    let active = true;
-    api
-      .activity(firstProjectId, 1)
-      .then((response) => {
-        if (active) setActivityItems(response.data || []);
-      })
-      .catch((error) => {
-        if (active) setWorkspaceError(error.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [firstProjectId, setWorkspaceError]);
-  useEffect(() => {
-    if (!projects[0]) return undefined;
-    const socket = connectSocket();
-    if (!socket) return undefined;
-    const refreshTasks = async () => {
-      const response = await api.tasks(projects[0]._id);
-      setTasks(
-        (response.data || []).map((task, index) =>
-          mapTask(task, {
-            project: projects[0].name,
-            projectId: projects[0]._id,
-            index,
-            projectIndex: 0,
-            userId: user.id,
-            includeTask: true,
-            includeMine: true,
-          }),
-        ),
-      );
-    };
-    socket.emit("room:join", { type: "project", id: projects[0]._id });
-    socket.on("task.moved", refreshTasks);
-    socket.on("comment.created", refreshTasks);
-    const receiveNotification = (notification) => {
-      setNotificationItems((items) => [notification, ...items]);
-      setNotifications((count) => count + 1);
-    };
-    socket.on("notification.created", receiveNotification);
-    return () => {
-      socket.off("task.moved", refreshTasks);
-      socket.off("comment.created", refreshTasks);
-      socket.off("notification.created", receiveNotification);
-      socket.emit("room:leave", { type: "project", id: projects[0]._id });
-      disconnectSocket();
-    };
-  }, [projects, user]);
-
   const currentMember = teamMembers.find(
-    (member) => (member.user?._id || member.user) === user?.id,
+    (member) => String(member.user?._id || member.user) === user.id,
   );
   const isOwner = currentMember?.role === "OWNER";
   const isAdmin = currentMember?.role === "ADMIN";
   const canManageProjects = isOwner || isAdmin;
   const isTeamLead = currentMember?.role === "TEAM_LEAD";
+  const socketProjects = useMemo(
+    () =>
+      projects.map((project) => ({
+        id: project._id,
+        name: project.name,
+        canJoinRoom:
+          canManageProjects ||
+          (isTeamLead &&
+            project.teamLeads?.some(
+              (member) => String(member?._id || member) === user.id,
+            )) ||
+          project.members?.some(
+            (member) => String(member?._id || member) === user.id,
+          ),
+      })),
+    [canManageProjects, isTeamLead, projects, user.id],
+  );
+  const socketTaskIds = useMemo(
+    () => tasks.map((task) => task.id).join(","),
+    [tasks],
+  );
+  const selectedTaskId = selectedTask?._id;
+  const selectedTaskIdRef = useRef(selectedTaskId);
+  useEffect(() => {
+    selectedTaskIdRef.current = selectedTaskId;
+  }, [selectedTaskId]);
+  useEffect(() => {
+    if (!socketProjects.length) return undefined;
+    const socket = connectSocket();
+    if (!socket) return undefined;
+    let active = true;
+    const joinRooms = () => {
+      socketProjects.filter((project) => project.canJoinRoom).forEach((project) =>
+        socket.emit("room:join", { type: "project", id: project.id }),
+      );
+      socketTaskIds
+        .split(",")
+        .filter(Boolean)
+        .forEach((id) => socket.emit("room:join", { type: "task", id }));
+    };
+    const refreshTasks = async () => {
+      try {
+        const pageCount = Math.max(taskPaginationRef.current.page, 1);
+        const responses = await Promise.all(
+          Array.from({ length: pageCount }, (_, index) =>
+            api.workspaceTasks(activeTeamId, index + 1),
+          ),
+        );
+        if (!active) return;
+        const records = [
+          ...new Map(
+            responses
+              .flatMap((response) => response.data || [])
+              .map((task) => [String(task._id), task]),
+          ).values(),
+        ];
+        setTasks(mapWorkspaceTasks(records, socketProjects, user.id));
+        if (responses.length)
+          setTaskPagination(responses[responses.length - 1].pagination);
+      } catch (error) {
+        if (active) setWorkspaceError(error.message);
+      }
+    };
+    const refreshSelectedTask = async (task) => {
+      const currentTaskId = selectedTaskIdRef.current;
+      if (String(task?._id) === String(currentTaskId)) {
+        try {
+          const response = await api.task(currentTaskId);
+          if (active) setSelectedTask(response.data);
+        } catch (error) {
+          if (!active) return;
+          if (error.status === 404) setSelectedTask(null);
+          else setWorkspaceError(error.message);
+        }
+      }
+      refreshTasks();
+    };
+    const refreshComments = async (comment) => {
+      const taskId = String(comment?.task?._id || comment?.task || "");
+      const currentTaskId = selectedTaskIdRef.current;
+      if (!currentTaskId || taskId !== String(currentTaskId)) return;
+      try {
+        const [comments, activity] = await Promise.all([
+          api.comments(currentTaskId),
+          api.taskActivity(currentTaskId),
+        ]);
+        if (!active) return;
+        setTaskComments(comments.data || []);
+        setTaskActivity(activity.data || []);
+      } catch (error) {
+        if (active) setWorkspaceError(error.message);
+      }
+    };
+    const handleTaskDeleted = (task) => {
+      if (String(task?._id) === String(selectedTaskIdRef.current))
+        setSelectedTask(null);
+      refreshTasks();
+    };
+    joinRooms();
+    socket.on("task.created", refreshSelectedTask);
+    socket.on("task.updated", refreshSelectedTask);
+    socket.on("task.moved", refreshSelectedTask);
+    socket.on("task.deleted", handleTaskDeleted);
+    socket.on("comment.created", refreshComments);
+    socket.on("comment.updated", refreshComments);
+    socket.on("comment.deleted", refreshComments);
+    const receiveNotification = (notification) => {
+      setNotificationItems((items) => [notification, ...items]);
+      setNotifications((count) => count + 1);
+      if (notification.type === "TASK_ASSIGNED") refreshTasks();
+    };
+    socket.on("notification.created", receiveNotification);
+    return () => {
+      socket.off("task.created", refreshSelectedTask);
+      socket.off("task.updated", refreshSelectedTask);
+      socket.off("task.moved", refreshSelectedTask);
+      socket.off("task.deleted", handleTaskDeleted);
+      socket.off("comment.created", refreshComments);
+      socket.off("comment.updated", refreshComments);
+      socket.off("comment.deleted", refreshComments);
+      socket.off("notification.created", receiveNotification);
+      active = false;
+      socketProjects.filter((project) => project.canJoinRoom).forEach((project) =>
+        socket.emit("room:leave", { type: "project", id: project.id }),
+      );
+      socketTaskIds
+        .split(",")
+        .filter(Boolean)
+        .forEach((id) => socket.emit("room:leave", { type: "task", id }));
+      disconnectSocket();
+    };
+  }, [activeTeamId, setWorkspaceError, socketProjects, socketTaskIds, user]);
+
   const canCreateTasks = canManageProjects || isTeamLead;
+  const activeProject = projects.find(
+    (project) => project._id === activeProjectId,
+  );
   const activeTeam = teams.find((team) => team._id === activeTeamId);
   const visibleToast =
     toast ||
@@ -503,10 +666,12 @@ function WorkspaceApp({ user }) {
           .includes(query.toLowerCase());
         const matchesFilter =
           filter === "All tasks" || task.priority === filter;
+        const matchesProject =
+          !activeProjectId || task.projectId === activeProjectId;
         const matchesView = activeNav !== "My tasks" || task.isMine;
-        return matchesQuery && matchesFilter && matchesView;
+        return matchesQuery && matchesFilter && matchesProject && matchesView;
       }),
-    [activeNav, filter, query, tasks],
+    [activeNav, activeProjectId, filter, query, tasks],
   );
 
   const moveTask = async (taskId, status) => {
@@ -568,7 +733,7 @@ function WorkspaceApp({ user }) {
     if (!taskForm.title.trim() || !taskForm.projectId) return;
     setSavingTask(true);
     try {
-      await api.createTask(taskForm.projectId, {
+      const taskResponse = await api.createTask(taskForm.projectId, {
         title: taskForm.title.trim(),
         description: taskForm.description?.trim() || "",
         priority: taskForm.priority,
@@ -577,24 +742,23 @@ function WorkspaceApp({ user }) {
         dueDate: taskForm.dueDate || null,
         position: 0,
       });
-      const taskResponse = await api.tasks(taskForm.projectId);
       const project = projects.find((item) => item._id === taskForm.projectId);
-      setTasks(
-        (taskResponse.data || []).map((task, index) =>
-          mapTask(task, {
-            project: project?.name || "Project",
-            projectId: taskForm.projectId,
-            index,
-            projectIndex: Math.max(
-              projects.findIndex((entry) => entry._id === taskForm.projectId),
-              0,
-            ),
-            userId: user.id,
-            includeMine: true,
-            dueDate: false,
-          }),
-        ),
+      const projectIndex = Math.max(
+        projects.findIndex((entry) => entry._id === taskForm.projectId),
+        0,
       );
+      const createdTask = mapTask(taskResponse.data, {
+        project: project?.name || "Project",
+        projectId: taskForm.projectId,
+        index: tasks.length,
+        projectIndex,
+        userId: user.id,
+        includeMine: true,
+      });
+      setTasks((current) => [
+        ...current.filter((task) => task.id !== createdTask.id),
+        createdTask,
+      ]);
       setTaskForm((current) => ({
         ...current,
         title: "",
@@ -643,23 +807,96 @@ function WorkspaceApp({ user }) {
     }
   };
 
-  const createProject = async (event) => {
+  const openProjectCreate = () => {
+    setEditingProject(null);
+    setProjectForm({ name: "", description: "" });
+    setProjectModalOpen(true);
+  };
+  const openProjectEditor = (project) => {
+    setEditingProject(project);
+    setProjectForm({
+      name: project.name,
+      description: project.description || "",
+    });
+    setProjectModalOpen(true);
+  };
+  const saveProject = async (event) => {
     event.preventDefault();
     const teamId = activeTeamId;
-    if (!projectForm.name.trim() || !teamId) return;
+    if (!projectForm.name.trim() || (!teamId && !editingProject)) return;
     setSavingOwnerAction(true);
     try {
-      const response = await api.createProject({
-        teamId,
-        name: projectForm.name.trim(),
-        description: projectForm.description.trim(),
-        status: "PLANNING",
-      });
-      setProjects((current) => [response.data, ...current]);
+      if (editingProject) {
+        const response = await api.updateProject(editingProject._id, {
+          name: projectForm.name.trim(),
+          description: projectForm.description.trim(),
+        });
+        setProjects((current) =>
+          current.map((project) =>
+            project._id === editingProject._id ? response.data : project,
+          ),
+        );
+        setTasks((current) =>
+          current.map((task) =>
+            task.projectId === editingProject._id
+              ? { ...task, project: response.data.name }
+              : task,
+          ),
+        );
+        setToast({ type: "success", message: "Project updated." });
+      } else {
+        const response = await api.createProject({
+          teamId,
+          name: projectForm.name.trim(),
+          description: projectForm.description.trim(),
+          status: "PLANNING",
+        });
+        setProjects((current) => [response.data, ...current]);
+        setActiveProjectId(response.data._id);
+        setTaskForm((current) => ({
+          ...current,
+          projectId: response.data._id,
+        }));
+        setToast({ type: "success", message: "Project created." });
+      }
       setProjectForm({ name: "", description: "" });
       setProjectModalOpen(false);
+      setEditingProject(null);
       setWorkspaceError("");
-      setToast({ type: "success", message: "Project created." });
+    } catch (error) {
+      setWorkspaceError(error.message);
+    } finally {
+      setSavingOwnerAction(false);
+    }
+  };
+  const deleteProject = async (project) => {
+    if (
+      !window.confirm(
+        `Delete "${project.name}" and all of its tasks, comments, and activity?`,
+      )
+    )
+      return;
+    setSavingOwnerAction(true);
+    try {
+      await api.deleteProject(project._id);
+      setProjects((current) =>
+        current.filter((entry) => entry._id !== project._id),
+      );
+      setTasks((current) =>
+        current.filter((task) => task.projectId !== project._id),
+      );
+      setActiveProjectId((current) =>
+        current === project._id ? "" : current,
+      );
+      setTaskForm((current) => ({
+        ...current,
+        projectId:
+          current.projectId === project._id
+            ? projects.find((entry) => entry._id !== project._id)?._id || ""
+            : current.projectId,
+      }));
+      setWorkspaceError("");
+      setToast({ type: "success", message: "Project deleted." });
     } catch (error) {
       setWorkspaceError(error.message);
     } finally {
@@ -811,6 +1048,80 @@ function WorkspaceApp({ user }) {
       setSavingComment(false);
     }
   };
+  const deleteTaskComment = async (comment) => {
+    if (!window.confirm("Delete this comment?")) return;
+    setDeletingCommentId(comment._id);
+    try {
+      await api.deleteComment(comment._id);
+      setTaskComments((current) =>
+        current.filter((entry) => entry._id !== comment._id),
+      );
+      setWorkspaceError("");
+      setToast({ type: "success", message: "Comment deleted." });
+    } catch (error) {
+      setWorkspaceError(error.message);
+    } finally {
+      setDeletingCommentId("");
+    }
+  };
+  const deleteSelectedTask = async () => {
+    if (!selectedTask?._id || !window.confirm("Delete this task and its comments?"))
+      return;
+    setDeletingTask(true);
+    try {
+      await api.deleteTask(selectedTask._id);
+      setTasks((current) =>
+        current.filter((task) => task.id !== selectedTask._id),
+      );
+      setSelectedTask(null);
+      setWorkspaceError("");
+      setToast({ type: "success", message: "Task deleted." });
+    } catch (error) {
+      setWorkspaceError(error.message);
+    } finally {
+      setDeletingTask(false);
+    }
+  };
+
+  const saveTaskEdit = async (changes) => {
+    if (!selectedTask?._id) return false;
+    setSavingTaskEdit(true);
+    try {
+      const response = await api.updateTask(selectedTask._id, changes);
+      setSelectedTask(response.data);
+      const projectId = String(
+        response.data.project?._id || response.data.project,
+      );
+      const project = projects.find(
+        (entry) => String(entry._id) === projectId,
+      );
+      setTasks((current) =>
+        current.map((task, index) =>
+          task.id === response.data._id
+            ? mapTask(response.data, {
+                project: project?.name || task.project,
+                projectId,
+                index,
+                projectIndex: Math.max(
+                  0,
+                  projects.findIndex((entry) => String(entry._id) === projectId),
+                ),
+                userId: user.id,
+                includeMine: true,
+              })
+            : task,
+        ),
+      );
+      setWorkspaceError("");
+      setToast({ type: "success", message: "Task updated." });
+      return true;
+    } catch (error) {
+      setWorkspaceError(error.message);
+      return false;
+    } finally {
+      setSavingTaskEdit(false);
+    }
+  };
 
   const submitTaskForReview = async () => {
     setSavingReview(true);
@@ -860,6 +1171,33 @@ function WorkspaceApp({ user }) {
   if (teamsLoading) return <WorkspaceLoader />;
 
   const canManagePeople = isOwner || isAdmin;
+  const selectedProject = projects.find(
+    (project) =>
+      String(project._id) ===
+      String(selectedTask?.project?._id || selectedTask?.project || ""),
+  );
+  const selectedTaskTeamId = String(
+    selectedTask?.team?._id || selectedTask?.team || "",
+  );
+  const isSelectedProjectLead = selectedProject?.teamLeads?.some(
+    (member) => String(member?._id || member) === user.id,
+  );
+  const isSelectedTaskTeamLead = workspaceTeams.some(
+    (team) =>
+      team._id === selectedTaskTeamId &&
+      String(team.lead?._id || team.lead) === user.id,
+  );
+  const canReviewSelectedTask =
+    canManageProjects ||
+    (isTeamLead && (isSelectedProjectLead || isSelectedTaskTeamLead));
+  const canDeleteSelectedTask =
+    canManageProjects || (isTeamLead && isSelectedTaskTeamLead);
+  const canEditSelectedTask =
+    canManageProjects ||
+    (isTeamLead && (isSelectedProjectLead || isSelectedTaskTeamLead)) ||
+    [selectedTask?.createdBy?._id, selectedTask?.assignee?._id].some(
+      (id) => String(id || "") === user.id,
+    );
   const roleCounts = teamMembers.reduce(
     (counts, member) => ({
       ...counts,
@@ -894,11 +1232,18 @@ function WorkspaceApp({ user }) {
         onCloseMobile={() => setMobileNavOpen(false)}
         onSelectWorkspace={(teamId) => {
           setActiveTeamId(teamId);
+          setActiveProjectId("");
           setProjects([]);
           setTeamMembers([]);
           setWorkspaceTeams([]);
           setTaskForm((current) => ({ ...current, team: "" }));
           setTasks([]);
+          setTaskPagination({
+            page: 0,
+            limit: 100,
+            hasMore: false,
+            nextPage: null,
+          });
           setActivityItems([]);
           localStorage.setItem(`taskforge_workspace_${user.id}`, teamId);
           setActiveNav("Overview");
@@ -909,10 +1254,17 @@ function WorkspaceApp({ user }) {
         onWorkspaceCreated={(team) => {
           setTeams((current) => [team, ...current]);
           setActiveTeamId(team._id);
+          setActiveProjectId("");
           setProjects([]);
           setTeamMembers([]);
           setWorkspaceTeams([]);
           setTasks([]);
+          setTaskPagination({
+            page: 0,
+            limit: 100,
+            hasMore: false,
+            nextPage: null,
+          });
           setActivityItems([]);
           localStorage.setItem(`taskforge_workspace_${user.id}`, team._id);
           setActiveNav("Overview");
@@ -927,9 +1279,18 @@ function WorkspaceApp({ user }) {
         }}
         onChangeNav={(label) => {
           setActiveNav(label);
+          if (label === "Overview") setActiveProjectId("");
           setSettingsOpen(false);
         }}
-        onCreateProject={() => setProjectModalOpen(true)}
+        onCreateProject={openProjectCreate}
+        activeProjectId={activeProjectId}
+        onSelectProject={(projectId) => {
+          setActiveProjectId(projectId);
+          setActiveNav("Overview");
+          setSettingsOpen(false);
+          setTaskForm((current) => ({ ...current, projectId }));
+          setMobileNavOpen(false);
+        }}
         onOpenSettings={() => {
           setSettingsOpen(true);
           setActiveNav("Settings");
@@ -1129,14 +1490,16 @@ function WorkspaceApp({ user }) {
                         </button>
                       </>
                     )}
-                    {isTeamLead && (
+                    {(canManagePeople || isTeamLead) && (
                       <button
                         type="button"
                         role="menuitem"
                         className="w-full rounded-md px-2.5 py-2 text-left text-sm text-ink hover:bg-canvas"
                         onClick={() => setWorkspaceTeamsOpen(true)}
                       >
-                        Manage my teams
+                        {canManagePeople
+                          ? "Manage workspace teams"
+                          : "Manage my teams"}
                       </button>
                     )}
                     <p className="px-2.5 pb-1 pt-2 text-xs font-bold uppercase tracking-wider text-muted">
@@ -1147,7 +1510,7 @@ function WorkspaceApp({ user }) {
                         type="button"
                         role="menuitem"
                         className="w-full rounded-md px-2.5 py-2 text-left text-sm text-ink hover:bg-canvas"
-                        onClick={() => setProjectModalOpen(true)}
+                        onClick={openProjectCreate}
                       >
                         Create project
                       </button>
@@ -1193,24 +1556,56 @@ function WorkspaceApp({ user }) {
               )}
               <div className="[&_p]:text-muted [&_p]:[font-size:11px] [&_p]:[margin:8px_0_0] flex justify-between items-center [&_h2]:[margin:0] [&_h2]:[font:600_17px_'Space_Grotesk'] [&_h2]:[letter-spacing:-0.3px] [[data-view=calendar]_&]:[display:none]">
                 <div>
-                  <h2>My workspace</h2>
+                  <h2>
+                    {activeProject?.name || "My workspace"}
+                  </h2>
                   <p>Keep an eye on the work that needs your attention.</p>
                 </div>
-                <div className="flex border border-line [border-radius:6px] [padding:2px]">
+                <div
+                  className="flex border border-line [border-radius:6px] [padding:2px]"
+                  role="group"
+                  aria-label="Task view"
+                >
                   <button
-                    className="border-0 [background:transparent] [color:#aaa8a6] px-2 py-[6px] [border-radius:4px] dark:text-ink dark:border-line dark:[background:#2b2e34]"
+                    type="button"
+                    className={`rounded px-2 py-[6px] ${viewMode === "Board" ? "bg-coral/10 text-ink" : "text-muted hover:text-ink"}`}
                     aria-label="Board view"
+                    aria-pressed={viewMode === "Board"}
+                    onClick={() => setViewMode("Board")}
                   >
                     <LayoutGrid size={16} />
                   </button>
                   <button
-                    className="border-0 [background:transparent] [color:#aaa8a6] px-2 py-[6px] [border-radius:4px] dark:text-ink dark:border-line dark:[background:#2b2e34]"
+                    type="button"
+                    className={`rounded px-2 py-[6px] ${viewMode === "List" ? "bg-coral/10 text-ink" : "text-muted hover:text-ink"}`}
                     aria-label="List view"
+                    aria-pressed={viewMode === "List"}
+                    onClick={() => setViewMode("List")}
                   >
                     <ListTodo size={16} />
                   </button>
                 </div>
               </div>
+              {activeProject && canManageProjects && (
+                <div className="mb-3 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    className="action-button border border-line"
+                    disabled={savingOwnerAction}
+                    onClick={() => openProjectEditor(activeProject)}
+                  >
+                    Edit project
+                  </button>
+                  <button
+                    type="button"
+                    className="action-button border border-line text-rose-700"
+                    disabled={savingOwnerAction}
+                    onClick={() => deleteProject(activeProject)}
+                  >
+                    Delete project
+                  </button>
+                </div>
+              )}
               <section className="my-4 flex items-center justify-between gap-3 [[data-view=calendar]_&]:hidden">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="flex items-center gap-2 text-sm font-medium text-muted">
@@ -1243,7 +1638,7 @@ function WorkspaceApp({ user }) {
               )}
               {activeNav === "Calendar" && (
                 <TaskCalendar
-                  tasks={tasks}
+                  tasks={visibleTasks}
                   onOpenTask={openTaskDetails}
                   onScheduleTask={scheduleTask}
                   onCreateTask={() => setTaskModalOpen(true)}
@@ -1254,20 +1649,41 @@ function WorkspaceApp({ user }) {
                   error={workspaceError}
                 />
               )}
-              <TaskBoard
-                columns={columns}
-                tasks={visibleTasks}
-                onOpenTask={openTaskDetails}
-                onMoveTask={moveTask}
-                onAddTask={() => setTaskModalOpen(true)}
-                hasProjects={projects.length > 0}
-                hasWorkspace={Boolean(activeTeamId)}
-                canManageProjects={canManageProjects}
-                canCreateTask={canCreateTasks}
-                canCompleteTasks={canManageProjects}
-                totalTaskCount={tasks.length}
-                onCreateProject={() => setProjectModalOpen(true)}
-              />
+              {viewMode === "Board" ? (
+                <TaskBoard
+                  columns={columns}
+                  tasks={visibleTasks}
+                  onOpenTask={openTaskDetails}
+                  onMoveTask={moveTask}
+                  onAddTask={() => setTaskModalOpen(true)}
+                  hasProjects={projects.length > 0}
+                  hasWorkspace={Boolean(activeTeamId)}
+                  canManageProjects={canManageProjects}
+                  canCreateTask={canCreateTasks}
+                  canCompleteTasks={canManageProjects}
+                  totalTaskCount={tasks.length}
+                  onCreateProject={openProjectCreate}
+                />
+              ) : (
+                <TaskList
+                  tasks={visibleTasks}
+                  onOpenTask={openTaskDetails}
+                  onMoveTask={moveTask}
+                  canCompleteTasks={canManageProjects}
+                />
+              )}
+              {taskPagination.hasMore && activeNav !== "Calendar" && (
+                <div className="my-4 flex justify-center">
+                  <button
+                    type="button"
+                    className="action-button border border-line"
+                    disabled={loadingMoreTasks}
+                    onClick={loadMoreTasks}
+                  >
+                    {loadingMoreTasks ? "Loading tasks..." : "Load more tasks"}
+                  </button>
+                </div>
+              )}
               <div className="my-4 [[data-view=calendar]_&]:hidden">
                 <button
                   type="button"
@@ -1309,7 +1725,7 @@ function WorkspaceApp({ user }) {
                 activityItems={activityItems}
                 projects={projects}
                 tasks={tasks}
-                onCreateProject={() => setProjectModalOpen(true)}
+                onCreateProject={openProjectCreate}
                 onOpenMembers={() => setMembersOpen(true)}
                 onViewActivity={openRecentActivity}
               />
@@ -1382,11 +1798,15 @@ function WorkspaceApp({ user }) {
               )}
               {projectModalOpen && (
                 <CreateProjectModal
-                  onClose={() => setProjectModalOpen(false)}
-                  onSubmit={createProject}
+                  onClose={() => {
+                    setProjectModalOpen(false);
+                    setEditingProject(null);
+                  }}
+                  onSubmit={saveProject}
                   saving={savingOwnerAction}
                   projectForm={projectForm}
                   setProjectForm={setProjectForm}
+                  editingProject={editingProject}
                 />
               )}
               {selectedTask && (
@@ -1399,6 +1819,15 @@ function WorkspaceApp({ user }) {
                   setCommentDraft={setCommentDraft}
                   savingComment={savingComment}
                   onAddComment={addTaskComment}
+                  currentUserId={user.id}
+                  canDeleteTask={canDeleteSelectedTask}
+                  canEditTask={canEditSelectedTask}
+                  deletingTask={deletingTask}
+                  onDeleteTask={deleteSelectedTask}
+                  savingTaskEdit={savingTaskEdit}
+                  onSaveTask={saveTaskEdit}
+                  deletingCommentId={deletingCommentId}
+                  onDeleteComment={deleteTaskComment}
                   onClose={() => setSelectedTask(null)}
                 />
               )}
@@ -1455,7 +1884,7 @@ function WorkspaceApp({ user }) {
           {selectedTask && !taskDetailsLoading && (
             <ReviewWorkflowPanel
               selectedTask={selectedTask}
-              isTeamLead={isTeamLead}
+              canReview={canReviewSelectedTask}
               userId={user.id}
               saving={savingReview}
               reviewDraft={reviewDraft}
